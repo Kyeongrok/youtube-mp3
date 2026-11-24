@@ -24,6 +24,17 @@ public interface IYoutubeService
         int maxResults = 20,
         CancellationToken ct = default);
 
+    /// <summary>
+    /// 로그인한 계정의 YouTube 홈 추천 영상을 가져온다. 계정을 알아야 하므로 <see cref="SetCookieFile"/>로
+    /// 쿠키 파일을 지정해 둬야 하며, 쿠키가 없으면 YouTube가 빈 홈을 내려 줘 빈 목록이 온다.
+    /// </summary>
+    Task<IReadOnlyList<VideoSearchResult>> GetRecommendedAsync(
+        int maxResults = 20,
+        CancellationToken ct = default);
+
+    /// <summary>쿠키 파일이 지정돼 있는지. 추천 피드는 쿠키가 있어야 결과가 나온다.</summary>
+    bool HasCookieFile { get; }
+
     /// <param name="audioQuality">ffmpeg 오디오 비트레이트(예: "128K", "192K", "320K"). null이면 yt-dlp 기본값을 쓴다.</param>
     Task<string> DownloadAudioAsync(
         string url,

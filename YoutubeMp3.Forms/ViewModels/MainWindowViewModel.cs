@@ -33,6 +33,16 @@ public partial class MainWindowViewModel : ObservableObject
 
         ExtractionQueue.CollectionChanged += (_, _) => OnPropertyChanged(nameof(PendingQueueDisplay));
 
+        IsYoutubeLoggedIn = _settings.IsYoutubeLoggedIn;
+        if (IsYoutubeLoggedIn)
+        {
+            // 추천을 누르기 전 다운로드에도 쓰도록 지난번에 꺼내 둔 로그인 쿠키를 먼저 지정한다(추천 때 새로 꺼낸다).
+            if (File.Exists(YoutubeLogin.CookieFilePath))
+                _youtubeService.SetCookieFile(YoutubeLogin.CookieFilePath);
+            CookieFileDisplay = "YouTube 로그인됨";
+        }
+        RefreshCookieFile();
+
         // 재생목록 컨텍스트 메뉴의 "볼륨 조정"에서 온 요청 - 대상 파일을 지정하고 화면을 전환한다.
         _playerViewModel.VolumeAdjustRequested += path =>
         {
@@ -119,7 +129,15 @@ public partial class MainWindowViewModel : ObservableObject
 
     /// <summary>Youtube Mp3 추출 화면으로 이동한다.</summary>
     [RelayCommand]
-    private void ShowExtraction() => CurrentPage = _extractionPage;
+    private void ShowExtraction()
+    {
+        CurrentPage = _extractionPage;
+        RefreshCookieFile();
+
+        // 검색 전 빈 화면 대신 내 추천 영상을 먼저 보여 준다. 쿠키가 없으면 어차피 빈 결과라 부르지 않는다.
+        if (SearchResults.Count == 0 && (IsYoutubeLoggedIn || _youtubeService.HasCookieFile) && ShowRecommendedCommand.CanExecute(null))
+            ShowRecommendedCommand.Execute(null);
+    }
 
     /// <summary>데시벨 조정 화면으로 이동한다.</summary>
     [RelayCommand]
@@ -177,6 +195,108 @@ public partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private string _cookieFileDisplay = string.Empty;
 
+    /// <summary>
+    /// 다운로드 폴더의 cookies*.txt(브라우저 확장 프로그램이 내보낼 때마다 "cookies (7).txt"처럼 번호가 붙는다)와
+    /// 마지막으로 지정한 쿠키 파일 중 가장 최근에 만들어진 것을 쓴다. 쿠키는 금방 만료돼 자주 새로 내보내므로,
+    /// 앱 시작·추출 화면 진입·추천 버튼 때마다 다시 살펴 새 파일을 곧바로 잡는다.
+    /// </summary>
+    private void RefreshCookieFile()
+    {
+        // 앱에 로그인해 뒀으면 그 쿠키를 쓰고 다운로드 폴더의 파일은 보지 않는다.
+        if (IsYoutubeLoggedIn)
+            return;
+
+        var candidates = new List<FileInfo>();
+        try
+        {
+            var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            if (Directory.Exists(downloads))
+                candidates.AddRange(new DirectoryInfo(downloads).GetFiles("cookies*.txt"));
+        }
+        catch
+        {
+            // 폴더를 못 읽으면 저장된 경로만 본다.
+        }
+
+        if (!string.IsNullOrWhiteSpace(_settings.CookieFilePath) && File.Exists(_settings.CookieFilePath))
+            candidates.Add(new FileInfo(_settings.CookieFilePath));
+
+        var newest = candidates.OrderByDescending(f => f.LastWriteTime).FirstOrDefault();
+        if (newest is null || newest.FullName == _currentCookieFile)
+            return;
+
+        _currentCookieFile = newest.FullName;
+        _youtubeService.SetCookieFile(newest.FullName);
+        CookieFileDisplay = $"파일: {newest.Name}";
+    }
+
+    private string? _currentCookieFile;
+
+    /// <summary>앱 안의 내장 브라우저로 YouTube에 로그인돼 있는지. 쿠키 파일을 매번 내보내지 않아도 된다.</summary>
+    [ObservableProperty]
+    private bool _isYoutubeLoggedIn;
+
+    partial void OnIsYoutubeLoggedInChanged(bool value)
+    {
+        _settings.IsYoutubeLoggedIn = value;
+        _settings.Save();
+    }
+
+    /// <summary>"YouTube 로그인" 버튼 - 앱 안에서 한 번 로그인해 두면 이후 추천·다운로드에 계속 쓴다.</summary>
+    [RelayCommand]
+    private async Task LoginYoutubeAsync()
+    {
+        if (!await YoutubeLogin.ShowLoginWindowAsync(Application.Current?.MainWindow))
+        {
+            Status = "YouTube 로그인을 마치지 않았습니다.";
+            return;
+        }
+
+        IsYoutubeLoggedIn = true;
+        _currentCookieFile = null;
+        CookieFileDisplay = "YouTube 로그인됨";
+        Status = "YouTube에 로그인했습니다.";
+
+        await LoadRecommendedAsync(promptLogin: false);
+    }
+
+    [RelayCommand]
+    private async Task LogoutYoutubeAsync()
+    {
+        if (Application.Current?.MainWindow is { } owner)
+            await YoutubeLogin.LogoutAsync(owner);
+
+        IsYoutubeLoggedIn = false;
+        _youtubeService.SetCookieFile(null);
+        _currentCookieFile = null;
+        CookieFileDisplay = string.Empty;
+        RefreshCookieFile();
+        Status = "YouTube에서 로그아웃했습니다.";
+    }
+
+    /// <summary>
+    /// 앱에 로그인돼 있으면 쿠키를 새로 꺼내 yt-dlp에 지정한다. 로그인이 풀렸으면(구글이 세션을 끊은 경우 등)
+    /// 로그인 상태를 내리고 false를 돌려준다.
+    /// </summary>
+    private async Task<bool> RefreshLoginCookiesAsync()
+    {
+        if (!IsYoutubeLoggedIn || Application.Current?.MainWindow is not { } owner)
+            return false;
+
+        var path = await YoutubeLogin.ExportCookiesAsync(owner);
+        if (path is null)
+        {
+            IsYoutubeLoggedIn = false;
+            CookieFileDisplay = string.Empty;
+            RefreshCookieFile();
+            return false;
+        }
+
+        _youtubeService.SetCookieFile(path);
+        CookieFileDisplay = "YouTube 로그인됨";
+        return true;
+    }
+
     /// <summary>"Sign in to confirm you're not a bot" 오류가 뜨면, 브라우저 확장 프로그램으로
     /// 내보낸 cookies.txt를 지정해 우회한다.</summary>
     [RelayCommand]
@@ -191,8 +311,11 @@ public partial class MainWindowViewModel : ObservableObject
         if (dialog.ShowDialog() != true)
             return;
 
+        _currentCookieFile = dialog.FileName;
         _youtubeService.SetCookieFile(dialog.FileName);
         CookieFileDisplay = $"파일: {Path.GetFileName(dialog.FileName)}";
+        _settings.CookieFilePath = dialog.FileName;
+        _settings.Save();
     }
 
     [ObservableProperty]
@@ -217,6 +340,7 @@ public partial class MainWindowViewModel : ObservableObject
         SearchResults.Clear();
         _requestedResultCount = SearchPageSize;
         HasMoreResults = false;
+        _isShowingRecommendations = false;
 
         try
         {
@@ -237,6 +361,64 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    // 지금 목록이 검색 결과가 아니라 추천 피드인지. "더 보기"가 무엇을 다시 불러올지 정한다.
+    private bool _isShowingRecommendations;
+
+    private bool CanShowRecommended() => !IsSearching;
+
+    /// <summary>검색창 옆 "추천" 버튼 - 로그인 쿠키로 내 YouTube 홈 추천 영상을 검색 결과 자리에 보여 준다.</summary>
+    [RelayCommand(CanExecute = nameof(CanShowRecommended))]
+    private Task ShowRecommendedAsync() => LoadRecommendedAsync(promptLogin: true);
+
+    /// <param name="promptLogin">로그인 정보가 하나도 없을 때 로그인 창을 띄울지. 로그인 직후 호출할 때는 끈다.</param>
+    private async Task LoadRecommendedAsync(bool promptLogin)
+    {
+        IsSearching = true;
+        Status = "추천 영상 불러오는 중...";
+
+        if (IsYoutubeLoggedIn && !await RefreshLoginCookiesAsync())
+            Status = "YouTube 로그인이 풀렸습니다. 다시 로그인하세요.";
+
+        RefreshCookieFile();
+        if (!_youtubeService.HasCookieFile)
+        {
+            IsSearching = false;
+            // 로그인 정보가 하나도 없으면 바로 로그인 창을 띄운다. 로그인하면 그 안에서 추천을 다시 불러온다.
+            if (promptLogin)
+                await LoginYoutubeAsync();
+            else
+                Status = "추천 영상은 YouTube 로그인이 필요합니다.";
+            return;
+        }
+
+        SearchResults.Clear();
+        _requestedResultCount = SearchPageSize;
+        HasMoreResults = false;
+        _isShowingRecommendations = true;
+
+        try
+        {
+            var results = await _youtubeService.GetRecommendedAsync(_requestedResultCount);
+            foreach (var result in results)
+                SearchResults.Add(result);
+
+            HasMoreResults = results.Count >= _requestedResultCount;
+            Status = SearchResults.Count > 0
+                ? $"추천 영상 {SearchResults.Count}건"
+                : IsYoutubeLoggedIn
+                    ? "추천 영상이 없습니다. YouTube에서 영상을 몇 개 본 뒤 다시 시도해 보세요."
+                    : "추천 영상이 없습니다. 쿠키가 만료됐을 수 있으니 'YouTube 로그인'으로 앱에서 로그인해 보세요.";
+        }
+        catch (Exception ex)
+        {
+            Status = $"추천 영상 오류: {ex.Message}";
+        }
+        finally
+        {
+            IsSearching = false;
+        }
+    }
+
     private bool CanLoadMoreResults() => !IsSearching && !IsLoadingMoreResults && HasMoreResults;
 
     /// <summary>검색 결과 목록 맨 아래의 "더 보기"로 다음 페이지를 이어 붙인다.</summary>
@@ -248,7 +430,9 @@ public partial class MainWindowViewModel : ObservableObject
         try
         {
             _requestedResultCount += SearchPageSize;
-            var results = await _youtubeService.SearchAsync(SearchQuery, _requestedResultCount);
+            var results = _isShowingRecommendations
+                ? await _youtubeService.GetRecommendedAsync(_requestedResultCount)
+                : await _youtubeService.SearchAsync(SearchQuery, _requestedResultCount);
 
             var existingUrls = SearchResults.Select(r => r.Url).ToHashSet();
             var newResults = results.Where(r => !existingUrls.Contains(r.Url)).ToList();
@@ -257,7 +441,7 @@ public partial class MainWindowViewModel : ObservableObject
 
             // 재검색해도 새 항목이 없으면 더 가져올 결과가 없다고 본다.
             HasMoreResults = newResults.Count > 0 && results.Count >= _requestedResultCount;
-            Status = $"검색 결과 {SearchResults.Count}건";
+            Status = _isShowingRecommendations ? $"추천 영상 {SearchResults.Count}건" : $"검색 결과 {SearchResults.Count}건";
         }
         catch (Exception ex)
         {

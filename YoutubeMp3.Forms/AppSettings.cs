@@ -22,6 +22,12 @@ public sealed class AppSettings
     /// <summary>플레이어 화면으로 갈 때 창을 이 높이까지 키운다. 이미 더 크면 그대로 둔다.</summary>
     public double PlayerMinimumHeight { get; set; } = DefaultPlayerMinimumHeight;
 
+    /// <summary>마지막으로 지정한 쿠키 파일(cookies.txt). 추천 피드는 로그인 쿠키가 있어야 나오므로 다음 실행에도 유지한다.</summary>
+    public string? CookieFilePath { get; set; }
+
+    /// <summary>앱 안의 내장 브라우저로 YouTube에 로그인해 뒀는지. true면 추천·다운로드에 그 로그인 쿠키를 쓴다.</summary>
+    public bool IsYoutubeLoggedIn { get; set; }
+
     public static AppSettings Load()
     {
         try

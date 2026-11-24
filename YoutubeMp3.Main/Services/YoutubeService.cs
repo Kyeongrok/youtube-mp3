@@ -56,15 +56,44 @@ public sealed class YoutubeService : IYoutubeService
         if (!result.Success || result.Data?.Entries is null)
             throw new InvalidOperationException(string.Join(Environment.NewLine, result.ErrorOutput));
 
-        return result.Data.Entries
-            .Where(entry => !string.IsNullOrEmpty(entry.ID))
+        return ToSearchResults(result.Data.Entries);
+    }
+
+    public async Task<IReadOnlyList<VideoSearchResult>> GetRecommendedAsync(
+        int maxResults = 20,
+        CancellationToken ct = default)
+    {
+        await EnsureBinariesAsync(null, ct);
+
+        // :ytrec는 YouTube 홈(https://www.youtube.com/feed/recommended)이다. 로그인 쿠키가 없으면
+        // YouTube가 빈 홈을 내려 줘 결과가 0건이 된다. 피드는 끝이 없으므로 받을 개수를 정해 둔다.
+        var options = CreateJsRuntimeOptions();
+        options.PlaylistEnd = maxResults;
+
+        var result = await _youtubeDl.RunVideoDataFetch(":ytrec", ct, flat: true, overrideOptions: options);
+
+        if (!result.Success)
+            throw new InvalidOperationException(string.Join(Environment.NewLine, result.ErrorOutput));
+
+        return result.Data?.Entries is null
+            ? Array.Empty<VideoSearchResult>()
+            : ToSearchResults(result.Data.Entries);
+    }
+
+    public bool HasCookieFile => _cookieFile is not null;
+
+    // 검색·추천 피드 모두 --flat-playlist 항목이라 같은 방식으로 바꾼다.
+    // 영상이 아닌 항목(채널·재생목록 등)은 ID가 11자리 영상 ID가 아니므로 걸러 낸다.
+    private static List<VideoSearchResult> ToSearchResults(IEnumerable<YoutubeDLSharp.Metadata.VideoData> entries) =>
+        entries
+            .Where(entry => entry.ID is { Length: 11 })
             .Select(entry => new VideoSearchResult(
                 Title: string.IsNullOrEmpty(entry.Title) ? "(제목 없음)" : entry.Title,
                 Channel: entry.Channel ?? entry.Uploader ?? string.Empty,
                 Duration: FormatDuration(entry.Duration),
-                Url: $"https://www.youtube.com/watch?v={entry.ID}"))
+                Url: $"https://www.youtube.com/watch?v={entry.ID}",
+                ThumbnailUrl: $"https://i.ytimg.com/vi/{entry.ID}/mqdefault.jpg"))
             .ToList();
-    }
 
     public async Task<string> DownloadAudioAsync(
         string url,

@@ -26,6 +26,16 @@ public partial class PlayerView : UserControl
     {
         InitializeComponent();
 
+        // 추출이 끝난 곡이 맨 아래에 붙으면 그 곡이 보이도록 내려 준다.
+        // 플레이어 화면으로 막 넘어오는 중일 수 있어 배치가 끝난 뒤에 스크롤한다.
+        DataContextChanged += (_, e) =>
+        {
+            if (e.OldValue is PlayerViewModel oldViewModel)
+                oldViewModel.RevealRequested -= OnRevealRequested;
+            if (e.NewValue is PlayerViewModel newViewModel)
+                newViewModel.RevealRequested += OnRevealRequested;
+        };
+
         // 목록·진행바 어디에 포커스가 있든(또는 없든) 방향키가 먹도록 창 단위로 받는다.
         // 플레이어 화면이 떠 있는 동안에만 연결해 다른 화면의 방향키를 가로채지 않는다.
         Loaded += (_, _) =>
@@ -40,6 +50,17 @@ public partial class PlayerView : UserControl
                 _hostWindow.PreviewKeyDown -= OnWindowPreviewKeyDown;
             _hostWindow = null;
         };
+    }
+
+    private void OnRevealRequested(PlaylistItem item) =>
+        Dispatcher.BeginInvoke(() => PlaylistBox.ScrollIntoView(item), System.Windows.Threading.DispatcherPriority.ContextIdle);
+
+    // 음량 슬라이더 위에서 휠 한 칸에 5씩 올리고 내린다.
+    private void OnVolumeMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (DataContext is PlayerViewModel viewModel)
+            viewModel.ChangePlaybackVolumeBy(e.Delta > 0 ? 5 : -5);
+        e.Handled = true;
     }
 
     // ── 키보드: ← 10초 뒤로, → 10초 앞으로 ─────────────────────────

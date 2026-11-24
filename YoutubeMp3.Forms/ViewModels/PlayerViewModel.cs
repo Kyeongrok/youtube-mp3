@@ -80,6 +80,11 @@ public partial class PlayerViewModel : ObservableObject
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "YoutubeMp3", "repeatmode.txt");
 
+    // 재생 음량 저장 위치: 다음 실행 때도 마지막 음량(0~100)으로 시작한다.
+    private static readonly string PlaybackVolumePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "YoutubeMp3", "volume.txt");
+
     private readonly IFileTransferService _fileTransferService;
     private readonly MediaPlayer _player = new();
     private readonly DispatcherTimer _timer;
@@ -116,9 +121,43 @@ public partial class PlayerViewModel : ObservableObject
 
         LoadPlaylist();
         LoadRepeatMode();
+        LoadPlaybackVolume();
+        ApplyPlaybackVolume();
     }
 
     public ObservableCollection<PlaylistItem> Playlist { get; } = new();
+
+    /// <summary>재생 음량(0~100). 파일 자체를 바꾸는 "볼륨 조정"과 달리 들리는 크기만 바꾼다.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VolumeIcon))]
+    private double _playbackVolume = 100;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VolumeIcon))]
+    private bool _isMuted;
+
+    public string VolumeIcon => IsMuted || PlaybackVolume <= 0 ? "🔇" : PlaybackVolume < 50 ? "🔉" : "🔊";
+
+    partial void OnPlaybackVolumeChanged(double value)
+    {
+        // 음소거 중에 슬라이더를 움직이면 소리를 다시 켠다.
+        if (IsMuted && value > 0)
+            IsMuted = false;
+        ApplyPlaybackVolume();
+        SavePlaybackVolume();
+    }
+
+    partial void OnIsMutedChanged(bool value) => ApplyPlaybackVolume();
+
+    [RelayCommand]
+    private void ToggleMute() => IsMuted = !IsMuted;
+
+    /// <summary>마우스 휠 등으로 음량을 delta만큼 올리거나 내린다.</summary>
+    public void ChangePlaybackVolumeBy(double delta) =>
+        PlaybackVolume = Math.Clamp(PlaybackVolume + delta, 0, 100);
+
+    private void ApplyPlaybackVolume() =>
+        _player.Volume = IsMuted ? 0 : PlaybackVolume / 100.0;
 
     [ObservableProperty]
     private PlaylistItem? _selectedItem;
@@ -228,13 +267,26 @@ public partial class PlayerViewModel : ObservableObject
         }
     }
 
-    /// <summary>파일을 재생목록에 넣고(이미 있으면 그 항목을) 바로 재생한다.</summary>
+    /// <summary>목록에서 이 곡이 보이도록 화면에 스크롤을 요청한다.</summary>
+    public event Action<PlaylistItem>? RevealRequested;
+
+    /// <summary>파일을 재생목록 맨 아래에 넣고 바로 재생한다. 이미 있던 곡이면 맨 아래로 옮긴다.</summary>
     public void AddAndPlay(string path)
     {
         AddFiles(new[] { path });
         var item = Playlist.FirstOrDefault(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase));
-        if (item is not null)
-            PlayItem(item);
+        if (item is null)
+            return;
+
+        var index = Playlist.IndexOf(item);
+        if (index != Playlist.Count - 1)
+        {
+            Playlist.Move(index, Playlist.Count - 1);
+            SavePlaylist();
+        }
+
+        PlayItem(item);
+        RevealRequested?.Invoke(item);
     }
 
     /// <summary>드래그로 순서를 바꾼다. target이 null이면 맨 끝으로 이동한다.</summary>
@@ -841,6 +893,37 @@ public partial class PlayerViewModel : ObservableObject
         catch
         {
             // 로드 실패는 무시(기본값인 전체 반복으로 시작).
+        }
+    }
+
+    private void LoadPlaybackVolume()
+    {
+        try
+        {
+            if (File.Exists(PlaybackVolumePath) &&
+                double.TryParse(File.ReadAllText(PlaybackVolumePath).Trim(), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var volume))
+            {
+                PlaybackVolume = Math.Clamp(volume, 0, 100);
+            }
+        }
+        catch
+        {
+            // 로드 실패는 무시(기본값 100으로 시작).
+        }
+    }
+
+    private void SavePlaybackVolume()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(PlaybackVolumePath)!);
+            File.WriteAllText(PlaybackVolumePath,
+                Math.Round(PlaybackVolume).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        catch
+        {
+            // 저장 실패는 무시.
         }
     }
 

@@ -127,6 +127,10 @@ import android.widget.Toast
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material3.CircularProgressIndicator
 import android.app.Activity
 import androidx.compose.material3.OutlinedButton
@@ -256,7 +260,11 @@ private fun lightScheme(color: ColorTheme): ColorScheme {
 @Composable
 private fun MainScreen(viewModel: MainViewModel) {
     val context = LocalContext.current
-    var tab by rememberSaveable { mutableIntStateOf(AppSettings.loadMusicTab(context)) }
+    // 탭은 좌우로 쓸어서도 넘길 수 있도록 페이저로 둔다.
+    val pager = rememberPagerState(initialPage = AppSettings.loadMusicTab(context).coerceIn(0, 3)) { 4 }
+    val tab = pager.currentPage
+    val tabScope = rememberCoroutineScope()
+    val selectTab: (Int) -> Unit = { tabScope.launch { pager.animateScrollToPage(it) } }
     val downloads by Downloads.items.collectAsStateWithLifecycle()
     val update by viewModel.update.collectAsStateWithLifecycle()
     val updateProgress by viewModel.updateProgress.collectAsStateWithLifecycle()
@@ -408,16 +416,20 @@ private fun MainScreen(viewModel: MainViewModel) {
                 }
             }
             TabRow(selectedTabIndex = tab) {
-                Tab(tab == 0, { tab = 0 }, text = { Text("검색") })
-                Tab(tab == 1, { tab = 1 }, text = { Text("다운로드 (${downloads.size})") })
-                Tab(tab == 2, { tab = 2 }, text = { Text("내 음악") })
-                Tab(tab == 3, { tab = 3 }, text = { Text("재생목록") })
+                Tab(tab == 0, { selectTab(0) }, text = { Text("검색") })
+                Tab(tab == 1, { selectTab(1) }, text = { Text("다운로드 (${downloads.size})") })
+                Tab(tab == 2, { selectTab(2) }, text = { Text("내 음악") })
+                Tab(tab == 3, { selectTab(3) }, text = { Text("재생목록") })
             }
-            when (tab) {
-                0 -> SearchTab(viewModel)
-                1 -> DownloadsTab(downloads)
-                2 -> LibraryTab(viewModel)
-                else -> PlaylistTab(viewModel)
+            HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+                Column(Modifier.fillMaxSize()) {
+                    when (page) {
+                        0 -> SearchTab(viewModel)
+                        1 -> DownloadsTab(downloads)
+                        2 -> LibraryTab(viewModel)
+                        else -> PlaylistTab(viewModel)
+                    }
+                }
             }
         }
     }

@@ -518,12 +518,26 @@ public partial class MainWindowViewModel : ObservableObject
             Download();
     }
 
+    /// <summary>클립보드 주소를 붙여넣고, 추출이 끝나면 지금 곡 다음 차례로 재생목록에 넣는다.</summary>
+    [RelayCommand]
+    private void PasteAndAddNext()
+    {
+        if (TryPasteUrl() && CanDownload())
+            AddNext();
+    }
+
     // 다운로드 중에도 버튼을 막지 않고 대기열에 쌓아, 처리 중인 항목이 끝나는 대로 이어서 추출한다.
     [RelayCommand(CanExecute = nameof(CanDownload))]
-    private void Download()
+    private void Download() => Enqueue(playNext: false);
+
+    /// <summary>추출은 같지만, 끝나면 바로 재생하지 않고 지금 곡 다음 차례로 재생목록에 넣는다.</summary>
+    [RelayCommand(CanExecute = nameof(CanDownload))]
+    private void AddNext() => Enqueue(playNext: true);
+
+    private void Enqueue(bool playNext)
     {
         var title = SelectedSearchResult is { } selected && selected.Url == Url ? selected.Title : Url;
-        ExtractionQueue.Add(new QueuedExtraction(Url, title, SelectedAudioQuality));
+        ExtractionQueue.Add(new QueuedExtraction(Url, title, SelectedAudioQuality, playNext));
 
         if (!_isProcessingExtractionQueue)
             _ = ProcessExtractionQueueAsync();
@@ -558,9 +572,18 @@ public partial class MainWindowViewModel : ObservableObject
                     ProgressPercentage = 100;
                     Status = $"완료: {Path.GetFileName(filePath)}";
                     LastDownloadedFilePath = filePath;
-                    // 추출이 끝나면 재생목록에 넣고 바로 재생하며, 플레이어 화면으로 넘어간다.
-                    _playerViewModel.AddAndPlay(filePath);
-                    ShowPlayer();
+                    if (job.PlayNext)
+                    {
+                        // 듣던 곡은 그대로 두고 다음 차례로만 넣는다. 화면도 넘기지 않는다.
+                        _playerViewModel.AddNext(filePath);
+                        Status = $"완료 · 다음 곡으로 추가: {Path.GetFileName(filePath)}";
+                    }
+                    else
+                    {
+                        // 추출이 끝나면 재생목록에 넣고 바로 재생하며, 플레이어 화면으로 넘어간다.
+                        _playerViewModel.AddAndPlay(filePath);
+                        ShowPlayer();
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -745,7 +768,11 @@ public partial class MainWindowViewModel : ObservableObject
         Url = value.Url;
     }
 
-    partial void OnUrlChanged(string value) => DownloadCommand.NotifyCanExecuteChanged();
+    partial void OnUrlChanged(string value)
+    {
+        DownloadCommand.NotifyCanExecuteChanged();
+        AddNextCommand.NotifyCanExecuteChanged();
+    }
 
     partial void OnLastDownloadedFilePathChanged(string? value) => OpenFolderCommand.NotifyCanExecuteChanged();
 }

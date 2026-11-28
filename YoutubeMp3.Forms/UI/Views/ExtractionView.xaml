@@ -96,6 +96,7 @@
             <ListBox.ContextMenu>
                 <ContextMenu>
                     <MenuItem Command="{Binding PlacementTarget.DataContext.DownloadCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="다운로드" />
+                    <MenuItem Command="{Binding PlacementTarget.DataContext.AddNextCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="다음 곡으로 추가" />
                 </ContextMenu>
             </ListBox.ContextMenu>
             <!--  검색 결과가 없으면 리스트를 숨긴다  -->
@@ -238,6 +239,8 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock
                 Grid.Column="0"
@@ -284,9 +287,28 @@
                     </Style>
                 </Button.Style>
             </Button>
-            <!--  클립보드에 유튜브 주소가 있을 때만: 붙여넣고 곧바로 추출까지 한 번에  -->
+            <!--  폰의 '링크 추가'처럼: 추출 후 바로 재생하지 않고 지금 곡 다음 차례로 재생목록에 넣는다  -->
             <Button
                 Grid.Column="4"
+                Width="110"
+                Margin="8,0,0,0"
+                Command="{Binding AddNextCommand}"
+                Content="➕ 다음 곡"
+                ToolTip="선택한 검색 결과를 추출해 지금 곡 다음 차례로 재생목록에 넣습니다 (바로 재생하지 않음)">
+                <Button.Style>
+                    <Style BasedOn="{StaticResource SecondaryButtonStyle}" TargetType="Button">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasItems, ElementName=ResultsList}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
+            <!--  클립보드에 유튜브 주소가 있을 때만: 붙여넣고 곧바로 추출까지 한 번에  -->
+            <Button
+                Grid.Column="5"
                 Width="130"
                 Margin="8,0,0,0"
                 Command="{Binding PasteAndDownloadCommand}"
@@ -294,6 +316,24 @@
                 ToolTip="클립보드의 주소를 URL 칸에 붙여넣고 바로 MP3 추출을 시작합니다">
                 <Button.Style>
                     <Style BasedOn="{StaticResource AccentButtonStyle}" TargetType="Button">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsClipboardYoutubeUrl}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
+            <Button
+                Grid.Column="6"
+                Width="130"
+                Margin="8,0,0,0"
+                Command="{Binding PasteAndAddNextCommand}"
+                Content="📋 붙여넣고 추가"
+                ToolTip="클립보드의 주소를 추출해 지금 곡 다음 차례로 재생목록에 넣습니다 (바로 재생하지 않음)">
+                <Button.Style>
+                    <Style BasedOn="{StaticResource SecondaryButtonStyle}" TargetType="Button">
                         <Setter Property="Visibility" Value="Collapsed" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsClipboardYoutubeUrl}" Value="True">
@@ -373,7 +413,7 @@
             Grid.Row="5"
             Margin="0,12,0,0"
             Orientation="Horizontal">
-            <!--  추출이 끝나면 자동으로 재생목록에 들어가 재생되므로 '재생목록에 추가' 버튼은 두지 않는다  -->
+            <!--  '다음 곡'/'붙여넣고 추가'는 URL 줄에 있다. 그 외 추출은 끝나면 자동으로 재생목록에 들어가 재생된다  -->
             <Button
                 Width="120"
                 Height="40"

@@ -289,6 +289,27 @@ public partial class PlayerViewModel : ObservableObject
         RevealRequested?.Invoke(item);
     }
 
+    /// <summary>곡을 재생목록에 넣되 바로 재생하지 않고, 지금 곡 바로 다음 차례로 둔다(재생 중인 곡이 없으면 맨 끝).</summary>
+    public void AddNext(string path)
+    {
+        AddFiles(new[] { path });
+        var item = Playlist.FirstOrDefault(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase));
+        if (item is null || ReferenceEquals(item, _current))
+            return;
+
+        var index = Playlist.IndexOf(item);
+        var currentIndex = _current is null ? -1 : Playlist.IndexOf(_current);
+        var target = currentIndex < 0 ? Playlist.Count - 1 : (index > currentIndex ? currentIndex + 1 : currentIndex);
+        if (index != target)
+        {
+            Playlist.Move(index, target);
+            SavePlaylist();
+        }
+
+        Status = $"다음 곡으로 추가됨: {Path.GetFileNameWithoutExtension(path)}";
+        RevealRequested?.Invoke(item);
+    }
+
     /// <summary>드래그로 순서를 바꾼다. target이 null이면 맨 끝으로 이동한다.</summary>
     public void MoveItem(PlaylistItem source, PlaylistItem? target)
     {

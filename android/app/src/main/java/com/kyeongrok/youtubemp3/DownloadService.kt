@@ -33,14 +33,16 @@ data class DownloadItem(
     val status: DownloadStatus = DownloadStatus.Queued,
     val progress: Float = 0f,
     val message: String = "대기 중",
+    /** true면 끝난 뒤 바로 틀지 않고, 지금 재생 중인 곡 다음 순서에 넣는다. */
+    val playNext: Boolean = false,
 )
 
 object Downloads {
     private val mutableItems = MutableStateFlow<List<DownloadItem>>(emptyList())
     val items = mutableItems.asStateFlow()
 
-    fun enqueue(context: Context, title: String, url: String, quality: String) {
-        mutableItems.update { it + DownloadItem(UUID.randomUUID().toString(), title, url, quality) }
+    fun enqueue(context: Context, title: String, url: String, quality: String, playNext: Boolean = false) {
+        mutableItems.update { it + DownloadItem(UUID.randomUUID().toString(), title, url, quality, playNext = playNext) }
         context.startForegroundService(Intent(context, DownloadService::class.java))
     }
 
@@ -107,7 +109,7 @@ class DownloadService : Service() {
             Downloads.change(item.id) {
                 it.copy(status = DownloadStatus.Done, progress = 1f, title = file.nameWithoutExtension, message = "완료 · MP3 $mp3Size")
             }
-            playNow(uri, file.nameWithoutExtension)
+            if (item.playNext) queueNext(uri, file.nameWithoutExtension) else playNow(uri, file.nameWithoutExtension)
         } catch (e: YoutubeDL.CanceledException) {
             Downloads.change(item.id) { it.copy(status = DownloadStatus.Canceled, message = "취소됨") }
         } catch (e: Exception) {
@@ -127,6 +129,17 @@ class DownloadService : Service() {
             if (index >= 0) Player.play(this, tracks, index) else Player.play(this, Track(id, title, uri))
         } catch (_: Exception) {
             // 재생에 실패해도 다운로드 결과는 그대로 둔다.
+        }
+    }
+
+    /** 추출이 끝난 곡을 지금 재생 중인 곡 다음 순서에 넣는다. 재생 중인 곡이 없으면 바로 튼다. */
+    private fun queueNext(uri: Uri, title: String) {
+        try {
+            val id = ContentUris.parseId(uri)
+            val track = Library.list(this).firstOrNull { it.id == id } ?: Track(id, title, uri)
+            Player.insertNext(this, track)
+        } catch (_: Exception) {
+            // 순서에 넣지 못해도 다운로드 결과는 그대로 둔다.
         }
     }
 

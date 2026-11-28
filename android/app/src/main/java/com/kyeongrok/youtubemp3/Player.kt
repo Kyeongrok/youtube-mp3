@@ -122,6 +122,26 @@ object Player {
         if (mediaPlayer != null) PlaybackService.start(context)
     }
 
+    /**
+     * 지금 나오는 곡 바로 다음에 끼워 넣어, 이 곡이 끝나면 이어서 나오게 한다.
+     * 재생 중인 목록이 없으면 그냥 바로 튼다. 이미 목록에 있던 같은 곡은 옛 자리에서 빼고 옮긴다.
+     */
+    fun insertNext(context: Context, track: Track) {
+        val currentId = state.value.track?.id
+        if (currentId == null || queue.isEmpty()) {
+            play(context, track)
+            return
+        }
+        if (track.id == currentId) return
+        val rest = queue.filter { it.id != track.id }
+        val current = rest.indexOfFirst { it.id == currentId }.takeIf { it >= 0 } ?: return
+        val updated = rest.toMutableList().apply { add(current + 1, track) }
+        queue = updated
+        mutableState.value = mutableState.value.copy(queue = updated, queueIndex = current, queueSize = updated.size)
+        // 끝나면 다음 곡을 고르는 콜백이 옛 자리를 기억하므로 새 자리로 다시 건다.
+        mediaPlayer?.setOnCompletionListener { onCompleted(current) }
+    }
+
     private fun audioManager() = appContext?.getSystemService(AudioManager::class.java)
 
     private fun requestFocus(): Boolean {

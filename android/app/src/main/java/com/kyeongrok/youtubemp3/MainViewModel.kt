@@ -124,8 +124,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun download(title: String, url: String) {
-        Downloads.enqueue(getApplication(), title, url, quality.value)
+    fun download(title: String, url: String, playNext: Boolean = false) {
+        Downloads.enqueue(getApplication(), title, url, quality.value, playNext)
     }
 
     private val mutableTrimming = MutableStateFlow<Track?>(null)

@@ -43,7 +43,10 @@
         Background="Transparent"
         DragOver="OnDragOver"
         Drop="OnDrop">
+        <!--  행: 0 위쪽 재생 조작 · 1 재생목록 · 2 아래쪽 재생 조작 · 3 진행바 · 4 상태
+              열: 0 왼쪽 세로 조작 · 1 본문 · 2 오른쪽 세로 조작 (조작 위치는 설정에서 고른다)  -->
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -52,40 +55,35 @@
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
 
-        <!--  설정에서 '왼쪽 세로'를 켰을 때의 재생 조작: 재생목록 왼쪽에 위에서 아래로 쌓는다.
-              아이콘 폭에 맞춰 좁게, 화면 바깥 여백(24) 쪽으로 조금 당겨 왼쪽이 비어 보이지 않게 한다.  -->
+        <!--  설정에서 '왼쪽/오른쪽 (세로)'를 골랐을 때의 재생 조작: 재생목록 옆에 위에서 아래로 쌓는다.
+              아이콘 폭에 맞춰 좁게, 화면 바깥 여백(24) 쪽으로 조금 당겨 옆이 비어 보이지 않게 한다.  -->
         <StackPanel
-            Grid.Row="0"
+            Grid.Row="1"
             Grid.RowSpan="3"
-            Grid.Column="0"
             Width="44"
-            Margin="-14,0,2,0"
             VerticalAlignment="Top">
             <StackPanel.Style>
                 <Style TargetType="StackPanel">
                     <Setter Property="Visibility" Value="Collapsed" />
+                    <Setter Property="Grid.Column" Value="0" />
+                    <Setter Property="Margin" Value="-14,0,2,0" />
                     <Style.Triggers>
-                        <DataTrigger Binding="{Binding ControlsOnLeft}" Value="True">
+                        <DataTrigger Binding="{Binding ControlsPosition}" Value="Left">
                             <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding ControlsPosition}" Value="Right">
+                            <Setter Property="Visibility" Value="Visible" />
+                            <Setter Property="Grid.Column" Value="2" />
+                            <Setter Property="Margin" Value="2,0,-14,0" />
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>
             </StackPanel.Style>
-            <TextBlock
-                HorizontalAlignment="Center"
-                FontSize="12"
-                Foreground="#AAAAAA"
-                Text="{Binding PositionText}" />
-            <TextBlock
-                HorizontalAlignment="Center"
-                FontSize="11"
-                Foreground="#777777"
-                Text="{Binding DurationText}" />
             <Button
                 Height="30"
-                Margin="0,10,0,0"
                 HorizontalAlignment="Center"
                 Command="{Binding PreviousCommand}"
                 Content="|◀"
@@ -161,16 +159,19 @@
                 ToolTip="{Binding RepeatModeToolTip}" />
         </StackPanel>
 
-        <!--  재생 조작(재생목록 아래): 왼쪽 시간 · 가운데 이전/재생·정지/다음 · 오른쪽 반복 모드.
+        <!--  가로 재생 조작(재생목록 아래 또는 위): 왼쪽 시간 · 가운데 이전/재생·정지/다음 · 오른쪽 음량·반복 모드.
               곡 제목은 재생목록에 표시되므로 여기서는 보여 주지 않는다.  -->
-        <Grid
-            Grid.Row="1"
-            Grid.Column="1"
-            Margin="0,8,0,0">
+        <Grid Grid.Column="1">
             <Grid.Style>
                 <Style TargetType="Grid">
+                    <Setter Property="Grid.Row" Value="2" />
+                    <Setter Property="Margin" Value="0,8,0,0" />
                     <Style.Triggers>
-                        <DataTrigger Binding="{Binding ControlsOnLeft}" Value="True">
+                        <DataTrigger Binding="{Binding ControlsPosition}" Value="Top">
+                            <Setter Property="Grid.Row" Value="0" />
+                            <Setter Property="Margin" Value="0,0,0,8" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsControlsVertical}" Value="True">
                             <Setter Property="Visibility" Value="Collapsed" />
                         </DataTrigger>
                     </Style.Triggers>
@@ -269,26 +270,49 @@
             </StackPanel>
         </Grid>
 
-        <!--  재생 진행바: 클릭/드래그로 해당 위치부터 재생  -->
-        <Slider
-            x:Name="ProgressSlider"
-            Grid.Row="2"
+        <!--  재생 진행바: 클릭/드래그로 해당 위치부터 재생.
+              왼쪽 세로 조작일 때는 좁은 막대에 시간이 잘리므로 진행바 오른쪽에 시간을 둔다.  -->
+        <DockPanel
+            Grid.Row="3"
             Grid.Column="1"
-            Margin="0,6,0,0"
-            VerticalAlignment="Center"
-            IsMoveToPointEnabled="True"
-            LargeChange="10"
-            Maximum="{Binding DurationSeconds}"
-            Minimum="0"
-            PreviewMouseLeftButtonDown="OnSeekStart"
-            PreviewMouseLeftButtonUp="OnSeekEnd"
-            SmallChange="1"
-            Value="{Binding PositionSeconds, Mode=TwoWay}" />
+            Margin="0,6,0,0">
+            <TextBlock
+                Margin="10,0,0,0"
+                VerticalAlignment="Center"
+                DockPanel.Dock="Right"
+                FontSize="12"
+                Foreground="#AAAAAA">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsControlsVertical}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+                <Run Text="{Binding PositionText, Mode=OneWay}" />
+                <Run Text=" / " />
+                <Run Text="{Binding DurationText, Mode=OneWay}" />
+            </TextBlock>
+            <Slider
+                x:Name="ProgressSlider"
+                VerticalAlignment="Center"
+                IsMoveToPointEnabled="True"
+                LargeChange="10"
+                Maximum="{Binding DurationSeconds}"
+                Minimum="0"
+                PreviewMouseLeftButtonDown="OnSeekStart"
+                PreviewMouseLeftButtonUp="OnSeekEnd"
+                SmallChange="1"
+                Value="{Binding PositionSeconds, Mode=TwoWay}" />
+        </DockPanel>
 
         <!--  재생목록  -->
         <ListBox
             x:Name="PlaylistBox"
-            Grid.Row="0"
+            Grid.Row="1"
             Grid.Column="1"
             AllowDrop="True"
             Background="#2D2D2D"
@@ -422,7 +446,7 @@
 
         <!--  비어 있을 때 안내(드롭 유도)  -->
         <TextBlock
-            Grid.Row="0"
+            Grid.Row="1"
             Grid.Column="1"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
@@ -444,8 +468,8 @@
 
         <!--  재생·정지·이전·다음·반복은 모두 곡 제목 줄로 올렸다  -->
         <Grid
-            Grid.Row="3"
-            Grid.ColumnSpan="2"
+            Grid.Row="4"
+            Grid.ColumnSpan="3"
             Margin="0,8,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />

@@ -28,7 +28,11 @@ public sealed class AppSettings
     /// <summary>앱 안의 내장 브라우저로 YouTube에 로그인해 뒀는지. true면 추천·다운로드에 그 로그인 쿠키를 쓴다.</summary>
     public bool IsYoutubeLoggedIn { get; set; }
 
-    /// <summary>true면 플레이어의 재생 조작(시간·이전/재생/정지/다음·음량·반복)을 재생목록 왼쪽에 세로로 놓는다.</summary>
+    /// <summary>플레이어의 재생 조작(이전/재생/정지/다음·음량·반복)을 재생목록의 어느 쪽에 둘지.
+    /// Bottom(기본)·Top은 가로 줄, Left·Right는 세로 막대.</summary>
+    public string PlayerControlsPosition { get; set; } = "Bottom";
+
+    /// <summary>예전 설정(왼쪽 세로 켜기). 읽을 때 PlayerControlsPosition = Left로 옮기고 더는 쓰지 않는다.</summary>
     public bool PlayerControlsOnLeft { get; set; }
 
     public static AppSettings Load()
@@ -43,6 +47,13 @@ public sealed class AppSettings
                     // 손으로 고친 값이 말이 안 되면 기본값으로 되돌린다.
                     if (loaded.PlayerMinimumHeight < MinimumAllowedPlayerHeight)
                         loaded.PlayerMinimumHeight = DefaultPlayerMinimumHeight;
+                    if (loaded.PlayerControlsOnLeft)
+                    {
+                        loaded.PlayerControlsPosition = "Left";
+                        loaded.PlayerControlsOnLeft = false;
+                    }
+                    if (loaded.PlayerControlsPosition is not ("Bottom" or "Top" or "Left" or "Right"))
+                        loaded.PlayerControlsPosition = "Bottom";
                     return loaded;
                 }
             }

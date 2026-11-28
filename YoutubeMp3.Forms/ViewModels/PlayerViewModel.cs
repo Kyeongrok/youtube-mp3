@@ -107,9 +107,13 @@ public partial class PlayerViewModel : ObservableObject
     /// PlayerViewModel은 볼륨 조절 화면을 모르므로, 화면 전환은 이 이벤트를 구독하는 MainWindowViewModel이 맡는다.</summary>
     public event Action<string>? VolumeAdjustRequested;
 
-    /// <summary>재생 조작을 재생목록 왼쪽에 세로로 보여 줄지(설정 창에서 바꾼다).</summary>
+    /// <summary>재생 조작 위치: Bottom·Top(가로 줄) / Left·Right(세로 막대). 설정 창에서 바꾼다.</summary>
     [ObservableProperty]
-    private bool _controlsOnLeft;
+    [NotifyPropertyChangedFor(nameof(IsControlsVertical))]
+    private string _controlsPosition = "Bottom";
+
+    /// <summary>재생 조작이 세로 막대(왼쪽·오른쪽)인지. 이때는 시간을 진행바 옆에 보여 준다.</summary>
+    public bool IsControlsVertical => ControlsPosition is "Left" or "Right";
 
     public PlayerViewModel(IFileTransferService fileTransferService)
     {

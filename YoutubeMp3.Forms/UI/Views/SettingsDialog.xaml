@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="설정"
     Width="420"
-    Height="240"
+    Height="250"
     Background="#1E1E1E"
     ResizeMode="NoResize"
     ShowInTaskbar="False"
@@ -57,14 +57,29 @@
             Text="플레이어로 이동할 때 창이 이 높이보다 낮으면 여기까지 키웁니다(기본 800). 이미 더 크면 그대로 둡니다."
             TextWrapping="Wrap" />
 
-        <!--  재생 조작 위치: 기본은 재생목록 아래 가로, 켜면 재생목록 왼쪽 세로  -->
-        <CheckBox
-            x:Name="ControlsOnLeftCheckBox"
-            Grid.Row="2"
-            Margin="0,14,0,0"
-            Content="재생 조작을 재생목록 왼쪽에 세로로 표시"
-            FontSize="13"
-            Foreground="#CCCCCC" />
+        <!--  재생 조작 위치: 재생목록 아래·위(가로) / 왼쪽·오른쪽(세로)  -->
+        <Grid Grid.Row="2" Margin="0,14,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                Grid.Column="0"
+                Margin="0,0,8,0"
+                VerticalAlignment="Center"
+                FontSize="13"
+                Foreground="#CCCCCC"
+                Text="재생 조작 위치" />
+            <ComboBox
+                x:Name="ControlsPositionComboBox"
+                Grid.Column="1"
+                Style="{StaticResource DarkComboBoxStyle}">
+                <ComboBoxItem Content="아래 (가로)" Tag="Bottom" />
+                <ComboBoxItem Content="위 (가로)" Tag="Top" />
+                <ComboBoxItem Content="왼쪽 (세로)" Tag="Left" />
+                <ComboBoxItem Content="오른쪽 (세로)" Tag="Right" />
+            </ComboBox>
+        </Grid>
 
         <StackPanel
             Grid.Row="4"

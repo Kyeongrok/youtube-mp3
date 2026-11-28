@@ -10,7 +10,10 @@ public partial class SettingsDialog : Window
     {
         InitializeComponent();
         PlayerHeightTextBox.Text = settings.PlayerMinimumHeight.ToString("0.#", CultureInfo.CurrentCulture);
-        ControlsOnLeftCheckBox.IsChecked = settings.PlayerControlsOnLeft;
+        ControlsPositionComboBox.SelectedItem = ControlsPositionComboBox.Items
+            .OfType<System.Windows.Controls.ComboBoxItem>()
+            .FirstOrDefault(item => (string)item.Tag == settings.PlayerControlsPosition)
+            ?? ControlsPositionComboBox.Items[0];
         Loaded += (_, _) =>
         {
             PlayerHeightTextBox.Focus();
@@ -71,7 +74,8 @@ public partial class SettingsDialog : Window
             return false;
 
         settings.PlayerMinimumHeight = dialog._acceptedPlayerHeight;
-        settings.PlayerControlsOnLeft = dialog.ControlsOnLeftCheckBox.IsChecked == true;
+        settings.PlayerControlsPosition =
+            (dialog.ControlsPositionComboBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag as string ?? "Bottom";
         settings.Save();
         return true;
     }

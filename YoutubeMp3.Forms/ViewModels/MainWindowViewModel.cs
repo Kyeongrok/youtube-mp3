@@ -30,7 +30,7 @@ public partial class MainWindowViewModel : ObservableObject
         _playerViewModel = playerViewModel;
         _fileTransferViewModel = fileTransferViewModel;
         _settings = settings;
-        _playerViewModel.ControlsOnLeft = _settings.PlayerControlsOnLeft;
+        _playerViewModel.ControlsPosition = _settings.PlayerControlsPosition;
 
         ExtractionQueue.CollectionChanged += (_, _) => OnPropertyChanged(nameof(PendingQueueDisplay));
 
@@ -126,7 +126,7 @@ public partial class MainWindowViewModel : ObservableObject
     {
         if (SettingsDialog.Edit(Application.Current?.MainWindow, _settings))
         {
-            _playerViewModel.ControlsOnLeft = _settings.PlayerControlsOnLeft;
+            _playerViewModel.ControlsPosition = _settings.PlayerControlsPosition;
             SettingsChanged?.Invoke();
         }
     }

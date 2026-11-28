@@ -28,6 +28,9 @@ public sealed class AppSettings
     /// <summary>앱 안의 내장 브라우저로 YouTube에 로그인해 뒀는지. true면 추천·다운로드에 그 로그인 쿠키를 쓴다.</summary>
     public bool IsYoutubeLoggedIn { get; set; }
 
+    /// <summary>true면 플레이어의 재생 조작(시간·이전/재생/정지/다음·음량·반복)을 재생목록 왼쪽에 세로로 놓는다.</summary>
+    public bool PlayerControlsOnLeft { get; set; }
+
     public static AppSettings Load()
     {
         try

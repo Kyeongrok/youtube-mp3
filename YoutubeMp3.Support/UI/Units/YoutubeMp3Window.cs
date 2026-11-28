@@ -55,6 +55,18 @@ public class YoutubeMp3Window : Window
         set => SetValue(TitleBarLeftContentProperty, value);
     }
 
+    /// <summary>타이틀바 오른쪽(최소화 버튼 앞)에 표시할 앱별 콘텐츠(예: 계정 로그인 상태).</summary>
+    public static readonly DependencyProperty TitleBarRightContentProperty =
+        DependencyProperty.Register(
+            nameof(TitleBarRightContent), typeof(object), typeof(YoutubeMp3Window),
+            new PropertyMetadata(null));
+
+    public object? TitleBarRightContent
+    {
+        get => GetValue(TitleBarRightContentProperty);
+        set => SetValue(TitleBarRightContentProperty, value);
+    }
+
     protected override void OnStateChanged(EventArgs e)
     {
         base.OnStateChanged(e);

@@ -49,10 +49,130 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!--  설정에서 '왼쪽 세로'를 켰을 때의 재생 조작: 재생목록 왼쪽에 위에서 아래로 쌓는다  -->
+        <StackPanel
+            Grid.Row="0"
+            Grid.RowSpan="3"
+            Grid.Column="0"
+            Width="76"
+            Margin="0,0,8,0"
+            VerticalAlignment="Top">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding ControlsOnLeft}" Value="True">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+            <TextBlock
+                HorizontalAlignment="Center"
+                FontSize="12"
+                Foreground="#AAAAAA"
+                Text="{Binding PositionText}" />
+            <TextBlock
+                HorizontalAlignment="Center"
+                FontSize="11"
+                Foreground="#777777"
+                Text="{Binding DurationText}" />
+            <Button
+                Height="30"
+                Margin="0,10,0,0"
+                HorizontalAlignment="Center"
+                Command="{Binding PreviousCommand}"
+                Content="|◀"
+                Style="{StaticResource TrackIconButtonStyle}"
+                ToolTip="이전 곡" />
+            <Button
+                Width="40"
+                Height="44"
+                HorizontalAlignment="Center"
+                FontSize="24"
+                Command="{Binding PlayPauseCommand}"
+                ToolTip="재생 / 일시정지">
+                <Button.Style>
+                    <Style BasedOn="{StaticResource TrackIconButtonStyle}" TargetType="Button">
+                        <Setter Property="Content" Value="▶" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                <Setter Property="Content" Value="❚❚" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
+            <Button
+                Height="30"
+                HorizontalAlignment="Center"
+                Command="{Binding StopCommand}"
+                Content="■"
+                Style="{StaticResource TrackIconButtonStyle}"
+                ToolTip="정지" />
+            <Button
+                Height="30"
+                HorizontalAlignment="Center"
+                Command="{Binding NextCommand}"
+                Content="▶|"
+                Style="{StaticResource TrackIconButtonStyle}"
+                ToolTip="다음 곡" />
+            <Button
+                Width="22"
+                Height="26"
+                Margin="0,12,0,0"
+                HorizontalAlignment="Center"
+                Command="{Binding ToggleMuteCommand}"
+                Content="{Binding VolumeIcon}"
+                FontFamily="Segoe UI Emoji"
+                Style="{StaticResource TrackIconButtonStyle}"
+                ToolTip="음소거 / 해제" />
+            <Slider
+                Height="110"
+                Margin="0,2,0,0"
+                HorizontalAlignment="Center"
+                IsMoveToPointEnabled="True"
+                IsSnapToTickEnabled="True"
+                LargeChange="10"
+                Maximum="100"
+                Minimum="0"
+                MouseWheel="OnVolumeMouseWheel"
+                Orientation="Vertical"
+                SmallChange="5"
+                TickFrequency="1"
+                ToolTip="음량 (마우스 휠로도 조절)"
+                Value="{Binding PlaybackVolume}" />
+            <Button
+                Height="22"
+                Margin="0,12,0,0"
+                Padding="0"
+                Command="{Binding ToggleRepeatModeCommand}"
+                Content="{Binding RepeatModeLabel}"
+                FontSize="11"
+                Style="{StaticResource SecondaryButtonStyle}"
+                ToolTip="클릭할 때마다 전체 반복 → 재생 후 정지 → 한 곡 반복 → 셔플 순으로 바뀝니다" />
+        </StackPanel>
 
         <!--  재생 조작(재생목록 아래): 왼쪽 시간 · 가운데 이전/재생·정지/다음 · 오른쪽 반복 모드.
               곡 제목은 재생목록에 표시되므로 여기서는 보여 주지 않는다.  -->
-        <Grid Grid.Row="1" Margin="0,8,0,0">
+        <Grid
+            Grid.Row="1"
+            Grid.Column="1"
+            Margin="0,8,0,0">
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding ControlsOnLeft}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -150,6 +270,7 @@
         <Slider
             x:Name="ProgressSlider"
             Grid.Row="2"
+            Grid.Column="1"
             Margin="0,6,0,0"
             VerticalAlignment="Center"
             IsMoveToPointEnabled="True"
@@ -165,6 +286,7 @@
         <ListBox
             x:Name="PlaylistBox"
             Grid.Row="0"
+            Grid.Column="1"
             AllowDrop="True"
             Background="#2D2D2D"
             BorderBrush="#3C3C3C"
@@ -298,6 +420,7 @@
         <!--  비어 있을 때 안내(드롭 유도)  -->
         <TextBlock
             Grid.Row="0"
+            Grid.Column="1"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
             FontSize="13"
@@ -317,7 +440,10 @@
         </TextBlock>
 
         <!--  재생·정지·이전·다음·반복은 모두 곡 제목 줄로 올렸다  -->
-        <Grid Grid.Row="3" Margin="0,8,0,0">
+        <Grid
+            Grid.Row="3"
+            Grid.ColumnSpan="2"
+            Margin="0,8,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />

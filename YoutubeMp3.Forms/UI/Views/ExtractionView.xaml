@@ -364,63 +364,6 @@
                 Content="쿠키 파일..."
                 FontSize="11"
                 Style="{StaticResource SecondaryButtonStyle}" />
-            <!--  앱 안에서 한 번 로그인해 두면 쿠키 파일을 매번 내보내지 않아도 된다  -->
-            <Button
-                Width="110"
-                Height="28"
-                Margin="8,0,0,0"
-                Command="{Binding LoginYoutubeCommand}"
-                Content="YouTube 로그인"
-                FontSize="11"
-                ToolTip="앱 안에서 YouTube에 한 번 로그인해 두면 추천 영상·다운로드에 계속 씁니다">
-                <Button.Style>
-                    <Style BasedOn="{StaticResource SecondaryButtonStyle}" TargetType="Button">
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsYoutubeLoggedIn}" Value="True">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Button.Style>
-            </Button>
-            <Button
-                Width="80"
-                Height="28"
-                Margin="8,0,0,0"
-                Command="{Binding LogoutYoutubeCommand}"
-                Content="로그아웃"
-                FontSize="11">
-                <Button.Style>
-                    <Style BasedOn="{StaticResource SecondaryButtonStyle}" TargetType="Button">
-                        <Setter Property="Visibility" Value="Collapsed" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsYoutubeLoggedIn}" Value="True">
-                                <Setter Property="Visibility" Value="Visible" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Button.Style>
-            </Button>
-            <TextBlock
-                Margin="8,0,0,0"
-                VerticalAlignment="Center"
-                FontSize="11"
-                Foreground="#4CC2FF"
-                Text="{Binding CookieFileDisplay}" />
-        </StackPanel>
-
-        <StackPanel
-            Grid.Row="5"
-            Margin="0,12,0,0"
-            Orientation="Horizontal">
-            <!--  '다음 곡'/'붙여넣고 추가'는 URL 줄에 있다. 그 외 추출은 끝나면 자동으로 재생목록에 들어가 재생된다  -->
-            <Button
-                Width="120"
-                Height="40"
-                Command="{Binding OpenFolderCommand}"
-                Content="폴더 열기"
-                FontSize="14"
-                Style="{StaticResource SecondaryButtonStyle}" />
         </StackPanel>
 
         <ProgressBar
@@ -433,13 +376,42 @@
             Maximum="100"
             Value="{Binding ProgressPercentage, Mode=OneWay}" />
 
-        <TextBlock
-            Grid.Row="7"
-            Margin="0,8,0,0"
-            FontSize="12"
-            Foreground="#CCCCCC"
-            Text="{Binding Status}"
-            TextWrapping="Wrap" />
+        <!--  상태 줄 앞의 폴더 아이콘: 받은 파일이 있을 때만 보이고, 누르면 저장 폴더를 연다  -->
+        <DockPanel Grid.Row="7" Margin="0,8,0,0" VerticalAlignment="Top">
+            <Button
+                Margin="0,0,6,0"
+                VerticalAlignment="Top"
+                Command="{Binding OpenFolderCommand}"
+                Cursor="Hand"
+                DockPanel.Dock="Left"
+                ToolTip="저장 폴더 열기">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" Padding="3,1" Background="Transparent" CornerRadius="3">
+                            <TextBlock
+                                x:Name="Glyph"
+                                FontFamily="Segoe MDL2 Assets"
+                                FontSize="14"
+                                Foreground="#E8B04A"
+                                Text="&#xE838;" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#3C3C3C" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+            <TextBlock
+                FontSize="12"
+                Foreground="#CCCCCC"
+                Text="{Binding Status}"
+                TextWrapping="Wrap" />
+        </DockPanel>
 
         <!--  대기열에 처리 중인 항목 외에 더 있을 때만 표시  -->
         <TextBlock

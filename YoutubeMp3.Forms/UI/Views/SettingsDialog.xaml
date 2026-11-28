@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="설정"
     Width="420"
-    Height="200"
+    Height="240"
     Background="#1E1E1E"
     ResizeMode="NoResize"
     ShowInTaskbar="False"
@@ -20,6 +20,7 @@
 
     <Grid Margin="16">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -56,8 +57,17 @@
             Text="플레이어로 이동할 때 창이 이 높이보다 낮으면 여기까지 키웁니다(기본 800). 이미 더 크면 그대로 둡니다."
             TextWrapping="Wrap" />
 
+        <!--  재생 조작 위치: 기본은 재생목록 아래 가로, 켜면 재생목록 왼쪽 세로  -->
+        <CheckBox
+            x:Name="ControlsOnLeftCheckBox"
+            Grid.Row="2"
+            Margin="0,14,0,0"
+            Content="재생 조작을 재생목록 왼쪽에 세로로 표시"
+            FontSize="13"
+            Foreground="#CCCCCC" />
+
         <StackPanel
-            Grid.Row="3"
+            Grid.Row="4"
             HorizontalAlignment="Right"
             Orientation="Horizontal">
             <Button

@@ -30,6 +30,7 @@ public partial class MainWindowViewModel : ObservableObject
         _playerViewModel = playerViewModel;
         _fileTransferViewModel = fileTransferViewModel;
         _settings = settings;
+        _playerViewModel.ControlsOnLeft = _settings.PlayerControlsOnLeft;
 
         ExtractionQueue.CollectionChanged += (_, _) => OnPropertyChanged(nameof(PendingQueueDisplay));
 
@@ -124,7 +125,10 @@ public partial class MainWindowViewModel : ObservableObject
     private void OpenSettings()
     {
         if (SettingsDialog.Edit(Application.Current?.MainWindow, _settings))
+        {
+            _playerViewModel.ControlsOnLeft = _settings.PlayerControlsOnLeft;
             SettingsChanged?.Invoke();
+        }
     }
 
     /// <summary>Youtube Mp3 추출 화면으로 이동한다.</summary>

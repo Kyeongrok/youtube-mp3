@@ -69,6 +69,11 @@
                                     VerticalAlignment="Center"
                                     Content="{TemplateBinding TitleBarContent}" />
                                 <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                                    <!--  앱별 타이틀바 콘텐츠(오른쪽, 창 버튼 앞)  -->
+                                    <ContentPresenter
+                                        Margin="0,0,8,0"
+                                        VerticalAlignment="Center"
+                                        Content="{TemplateBinding TitleBarRightContent}" />
                                     <!--  Minimize  -->
                                     <units:MinimizeButton x:Name="PART_MinimizeButton" />
                                     <!--  Maximize  -->

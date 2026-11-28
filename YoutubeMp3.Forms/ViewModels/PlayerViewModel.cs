@@ -107,6 +107,10 @@ public partial class PlayerViewModel : ObservableObject
     /// PlayerViewModel은 볼륨 조절 화면을 모르므로, 화면 전환은 이 이벤트를 구독하는 MainWindowViewModel이 맡는다.</summary>
     public event Action<string>? VolumeAdjustRequested;
 
+    /// <summary>재생 조작을 재생목록 왼쪽에 세로로 보여 줄지(설정 창에서 바꾼다).</summary>
+    [ObservableProperty]
+    private bool _controlsOnLeft;
+
     public PlayerViewModel(IFileTransferService fileTransferService)
     {
         _fileTransferService = fileTransferService;

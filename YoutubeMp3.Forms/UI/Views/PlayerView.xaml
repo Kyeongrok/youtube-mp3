@@ -54,13 +54,14 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <!--  설정에서 '왼쪽 세로'를 켰을 때의 재생 조작: 재생목록 왼쪽에 위에서 아래로 쌓는다  -->
+        <!--  설정에서 '왼쪽 세로'를 켰을 때의 재생 조작: 재생목록 왼쪽에 위에서 아래로 쌓는다.
+              아이콘 폭에 맞춰 좁게, 화면 바깥 여백(24) 쪽으로 조금 당겨 왼쪽이 비어 보이지 않게 한다.  -->
         <StackPanel
             Grid.Row="0"
             Grid.RowSpan="3"
             Grid.Column="0"
-            Width="76"
-            Margin="0,0,8,0"
+            Width="44"
+            Margin="-14,0,2,0"
             VerticalAlignment="Top">
             <StackPanel.Style>
                 <Style TargetType="StackPanel">

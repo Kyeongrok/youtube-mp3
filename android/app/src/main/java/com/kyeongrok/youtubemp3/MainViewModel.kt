@@ -124,6 +124,58 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private val mutableLoginRequested = MutableStateFlow(false)
+    /** true면 YouTube 로그인 창을 띄운다. 추천을 눌렀는데 로그인돼 있지 않을 때 켜진다. */
+    val loginRequested = mutableLoginRequested.asStateFlow()
+
+    private val mutableLoggedIn = MutableStateFlow(YoutubeLogin.isLoggedIn())
+    val loggedIn = mutableLoggedIn.asStateFlow()
+
+    fun dismissLogin() {
+        mutableLoginRequested.value = false
+    }
+
+    /** 로그인 창에서 로그인을 마쳤다. 곧바로 추천을 불러온다. */
+    fun onLoggedIn() {
+        mutableLoginRequested.value = false
+        mutableLoggedIn.value = true
+        recommend()
+    }
+
+    fun logout() {
+        YoutubeLogin.logout(getApplication())
+        mutableLoggedIn.value = false
+    }
+
+    /** 검색창 옆 "추천" 버튼: 로그인 쿠키로 내 YouTube 홈 추천 영상을 검색 결과 자리에 보여 준다. */
+    fun recommend() {
+        if (mutableSearching.value) return
+        if (!YoutubeLogin.isLoggedIn()) {
+            mutableLoggedIn.value = false
+            mutableLoginRequested.value = true
+            return
+        }
+        viewModelScope.launch {
+            mutableSearching.value = true
+            mutableError.value = null
+            try {
+                val cookies = YoutubeLogin.exportCookies(getApplication())
+                if (cookies == null) {
+                    mutableLoggedIn.value = false
+                    mutableError.value = "YouTube 로그인이 풀렸습니다. 추천을 다시 눌러 로그인하세요."
+                } else {
+                    val results = Engine.recommended(cookies)
+                    mutableResults.value = results
+                    if (results.isEmpty()) mutableError.value = "추천 영상이 없습니다. YouTube에서 영상을 몇 개 본 뒤 다시 시도해 보세요."
+                }
+            } catch (e: Exception) {
+                mutableError.value = "추천 영상 오류: ${e.message}"
+            } finally {
+                mutableSearching.value = false
+            }
+        }
+    }
+
     fun download(title: String, url: String, playNext: Boolean = false) {
         Downloads.enqueue(getApplication(), title, url, quality.value, playNext)
     }

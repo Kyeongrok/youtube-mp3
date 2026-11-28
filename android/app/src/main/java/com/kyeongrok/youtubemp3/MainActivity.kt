@@ -536,6 +536,15 @@ private fun SettingsDialog(
                     }
                     OutlinedButton(onClick = onExit) { Text("앱 종료") }
                 }
+                val loggedIn by viewModel.loggedIn.collectAsStateWithLifecycle()
+                if (loggedIn) {
+                    Text(
+                        "YouTube (추천 영상용 로그인)",
+                        Modifier.padding(top = 12.dp, bottom = 4.dp),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    OutlinedButton(onClick = viewModel::logout) { Text("YouTube 로그아웃") }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } },
@@ -567,20 +576,34 @@ private fun SearchTab(viewModel: MainViewModel) {
     val context = LocalContext.current
 
     Column(Modifier.padding(horizontal = 16.dp).fillMaxSize()) {
-        OutlinedTextField(
-            value = input,
-            onValueChange = { input = it },
-            label = { Text("검색어 또는 주소") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { viewModel.submit(input) }),
-            trailingIcon = {
-                IconButton(onClick = { viewModel.submit(input) }) {
-                    Icon(Icons.Filled.Search, contentDescription = "검색")
-                }
-            },
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-        )
+        val loginRequested by viewModel.loginRequested.collectAsStateWithLifecycle()
+        if (loginRequested) YoutubeLoginDialog(onDismiss = viewModel::dismissLogin, onLoggedIn = viewModel::onLoggedIn)
+        // 검색 전 빈 화면 대신 로그인돼 있으면 내 추천 영상을 먼저 보여 준다(PC판과 같다).
+        LaunchedEffect(Unit) {
+            if (results.isEmpty() && YoutubeLogin.isLoggedIn()) viewModel.recommend()
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                label = { Text("검색어 또는 주소") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { viewModel.submit(input) }),
+                trailingIcon = {
+                    IconButton(onClick = { viewModel.submit(input) }) {
+                        Icon(Icons.Filled.Search, contentDescription = "검색")
+                    }
+                },
+                modifier = Modifier.weight(1f),
+            )
+            // 로그인한 계정의 YouTube 홈 추천. 로그인돼 있지 않으면 로그인 창부터 띄운다.
+            OutlinedButton(
+                onClick = viewModel::recommend,
+                enabled = !searching,
+                modifier = Modifier.padding(start = 8.dp, top = 8.dp),
+            ) { Text("추천") }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MainViewModel.QUALITIES.forEach { option ->
                 FilterChip(
@@ -628,7 +651,7 @@ private fun SearchTab(viewModel: MainViewModel) {
                         }
                     },
                     modifier = Modifier.weight(1f),
-                ) { Text(if (playNext) "📋 붙여넣고 추가" else "📋 붙여넣고 받기", maxLines = 1) }
+                ) { Text(if (playNext) "링크 추가" else "링크 받기", maxLines = 1) }
             }
         }
     }

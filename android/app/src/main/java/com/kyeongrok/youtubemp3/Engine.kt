@@ -78,10 +78,27 @@ object Engine {
         }
     }
 
+    /**
+     * 로그인 쿠키로 계정의 YouTube 홈 추천 영상을 가져온다(PC판 GetRecommendedAsync와 같다).
+     * :ytrec는 YouTube 홈이고 끝이 없으므로 받을 개수를 정해 둔다. 쿠키가 무효면 빈 목록이 온다.
+     */
+    suspend fun recommended(cookieFile: File, maxResults: Int = 30): List<VideoSearchResult> {
+        ready.await()
+        return withContext(Dispatchers.IO) {
+            val request = YoutubeDLRequest(":ytrec")
+                .addOption("--flat-playlist")
+                .addOption("--dump-single-json")
+                .addOption("--playlist-end", maxResults.toString())
+                .addOption("--cookies", cookieFile.absolutePath)
+            parseSearchResults(YoutubeDL.getInstance().execute(request, null, false, null).out)
+        }
+    }
+
+    // 검색·추천 모두 --flat-playlist 항목이다. 채널·재생목록 같은 항목은 ID가 11자리 영상 ID가 아니므로 걸러 낸다.
     private fun parseSearchResults(json: String): List<VideoSearchResult> {
         val entries = JSONObject(json).optJSONArray("entries") ?: return emptyList()
         return (0 until entries.length()).map(entries::getJSONObject)
-            .filter { it.optString("id").isNotEmpty() }
+            .filter { it.optString("id").length == 11 }
             .map { entry ->
                 VideoSearchResult(
                     title = entry.optString("title").ifEmpty { "(제목 없음)" },

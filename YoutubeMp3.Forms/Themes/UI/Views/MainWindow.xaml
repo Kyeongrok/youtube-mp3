@@ -75,51 +75,7 @@
         <!--  타이틀바 오른쪽(창 버튼 앞): YouTube 계정 로그인/로그아웃과 현재 상태  -->
         <Setter Property="TitleBarRightContent">
             <Setter.Value>
-                <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
-                    <!--  앱 안에서 한 번 로그인해 두면 쿠키 파일을 매번 내보내지 않아도 된다  -->
-                    <Button
-                        Width="110"
-                        Height="26"
-                        Command="{Binding LoginYoutubeCommand}"
-                        Content="YouTube 로그인"
-                        FontSize="11"
-                        WindowChrome.IsHitTestVisibleInChrome="True"
-                        ToolTip="앱 안에서 YouTube에 한 번 로그인해 두면 추천 영상·다운로드에 계속 씁니다">
-                        <Button.Style>
-                            <Style BasedOn="{StaticResource SecondaryButtonStyle}" TargetType="Button">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsYoutubeLoggedIn}" Value="True">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
-                    <Button
-                        Width="64"
-                        Height="26"
-                        Command="{Binding LogoutYoutubeCommand}"
-                        Content="로그아웃"
-                        FontSize="11"
-                        WindowChrome.IsHitTestVisibleInChrome="True">
-                        <Button.Style>
-                            <Style BasedOn="{StaticResource SecondaryButtonStyle}" TargetType="Button">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsYoutubeLoggedIn}" Value="True">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
-                    <TextBlock
-                        Margin="6,0,0,0"
-                        VerticalAlignment="Center"
-                        FontSize="11"
-                        Foreground="#4CC2FF"
-                        Text="{Binding CookieFileDisplay}" />
-                </StackPanel>
+                <views:AccountButton VerticalAlignment="Center" />
             </Setter.Value>
         </Setter>
 

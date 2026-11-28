@@ -148,14 +148,16 @@
                 ToolTip="음량 (마우스 휠로도 조절)"
                 Value="{Binding PlaybackVolume}" />
             <Button
-                Height="22"
-                Margin="0,12,0,0"
-                Padding="0"
+                Width="26"
+                Height="26"
+                Margin="0,10,0,0"
+                HorizontalAlignment="Center"
                 Command="{Binding ToggleRepeatModeCommand}"
-                Content="{Binding RepeatModeLabel}"
-                FontSize="11"
-                Style="{StaticResource SecondaryButtonStyle}"
-                ToolTip="클릭할 때마다 전체 반복 → 재생 후 정지 → 한 곡 반복 → 셔플 순으로 바뀝니다" />
+                Content="{Binding RepeatModeIcon}"
+                FontFamily="Segoe UI Emoji"
+                FontSize="15"
+                Style="{StaticResource TrackIconButtonStyle}"
+                ToolTip="{Binding RepeatModeToolTip}" />
         </StackPanel>
 
         <!--  재생 조작(재생목록 아래): 왼쪽 시간 · 가운데 이전/재생·정지/다음 · 오른쪽 반복 모드.
@@ -254,15 +256,15 @@
                     Value="{Binding PlaybackVolume}" />
                 <!--  반복 모드 토글  -->
                 <Button
-                    Width="110"
-                    Height="22"
-                    Padding="0"
+                    Width="26"
+                    Height="26"
                     VerticalAlignment="Center"
                     Command="{Binding ToggleRepeatModeCommand}"
-                    Content="{Binding RepeatModeLabel}"
-                    FontSize="11"
-                    Style="{StaticResource SecondaryButtonStyle}"
-                    ToolTip="클릭할 때마다 전체 반복 → 재생 후 정지 → 한 곡 반복 → 셔플 순으로 바뀝니다" />
+                    Content="{Binding RepeatModeIcon}"
+                    FontFamily="Segoe UI Emoji"
+                    FontSize="15"
+                    Style="{StaticResource TrackIconButtonStyle}"
+                    ToolTip="{Binding RepeatModeToolTip}" />
             </StackPanel>
         </Grid>
 

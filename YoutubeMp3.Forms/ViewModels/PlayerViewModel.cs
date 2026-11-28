@@ -187,6 +187,8 @@ public partial class PlayerViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RepeatModeLabel))]
+    [NotifyPropertyChangedFor(nameof(RepeatModeIcon))]
+    [NotifyPropertyChangedFor(nameof(RepeatModeToolTip))]
     [NotifyPropertyChangedFor(nameof(IsRepeatAll))]
     [NotifyPropertyChangedFor(nameof(IsStopAfterList))]
     [NotifyPropertyChangedFor(nameof(IsRepeatOne))]
@@ -223,6 +225,19 @@ public partial class PlayerViewModel : ObservableObject
         RepeatMode.Shuffle => "🔀 셔플",
         _ => string.Empty,
     };
+
+    /// <summary>반복 모드 버튼에 아이콘만 보여 준다. 모드 이름은 툴팁으로 알린다.</summary>
+    public string RepeatModeIcon => RepeatMode switch
+    {
+        RepeatMode.RepeatAll => "🔁",
+        RepeatMode.StopAfterList => "➡",
+        RepeatMode.RepeatOne => "🔂",
+        RepeatMode.Shuffle => "🔀",
+        _ => string.Empty,
+    };
+
+    public string RepeatModeToolTip =>
+        $"{RepeatModeLabel} · 클릭할 때마다 전체 반복 → 재생 후 정지 → 한 곡 반복 → 셔플 순으로 바뀝니다";
 
     /// <summary>버튼을 누를 때마다 전체반복 → 후정지 → 한곡반복 → 셔플 순으로 순환한다.</summary>
     [RelayCommand]

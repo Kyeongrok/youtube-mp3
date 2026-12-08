@@ -603,15 +603,27 @@ private fun SearchTab(viewModel: MainViewModel) {
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { viewModel.submit(input) }),
                 trailingIcon = {
-                    IconButton(onClick = { viewModel.submit(input) }) {
-                        Icon(Icons.Filled.Search, contentDescription = "검색")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // 입력한 검색어·주소를 한 번에 지운다. 비어 있을 때는 숨긴다.
+                        if (input.isNotEmpty()) {
+                            IconButton(onClick = { input = "" }) {
+                                Icon(Icons.Filled.Close, contentDescription = "지우기")
+                            }
+                        }
+                        IconButton(onClick = { viewModel.submit(input) }) {
+                            Icon(Icons.Filled.Search, contentDescription = "검색")
+                        }
                     }
                 },
                 modifier = Modifier.weight(1f),
             )
             // 로그인한 계정의 YouTube 홈 추천. 로그인돼 있지 않으면 로그인 창부터 띄운다.
+            // 이전에 붙여넣은 주소가 남아 있으면 추천 결과와 헷갈리므로 지운다.
             OutlinedButton(
-                onClick = viewModel::recommend,
+                onClick = {
+                    input = ""
+                    viewModel.recommend()
+                },
                 enabled = !searching,
                 modifier = Modifier.padding(start = 8.dp, top = 8.dp),
             ) { Text("추천") }
@@ -629,8 +641,14 @@ private fun SearchTab(viewModel: MainViewModel) {
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, maxLines = 4) }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = ListPadding) {
             items(results, key = { it.url }) { result ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
+                // 줄을 누르면 받기(끝나면 바로 재생)와 추가(지금 곡 다음에 재생) 중에 고른다.
+                var menuOpen by remember { mutableStateOf(false) }
+                Box {
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .clickable { menuOpen = true }
+                            .padding(vertical = 8.dp),
+                    ) {
                         Text(result.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(
                             listOf(result.channel, result.duration).filter(String::isNotEmpty).joinToString(" · "),
@@ -638,7 +656,17 @@ private fun SearchTab(viewModel: MainViewModel) {
                             maxLines = 1,
                         )
                     }
-                    Button(onClick = { viewModel.download(result.title, result.url) }) { Text("받기") }
+                    DropdownMenu(menuOpen, { menuOpen = false }) {
+                        listOf(false, true).forEach { playNext ->
+                            DropdownMenuItem(
+                                text = { Text(if (playNext) "추가 (지금 곡 다음에 재생)" else "받기 (끝나면 바로 재생)") },
+                                onClick = {
+                                    menuOpen = false
+                                    viewModel.download(result.title, result.url, playNext)
+                                },
+                            )
+                        }
+                    }
                 }
                 HorizontalDivider()
             }

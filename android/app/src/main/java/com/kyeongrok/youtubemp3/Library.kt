@@ -261,6 +261,25 @@ object Library {
     }
 
     /**
+     * 여러 곡을 한 번에 지운다. Android 11부터는 시스템 확인 창 하나로 묻는다(돌려준 창을 띄워야 지워진다).
+     * Android 10은 묶어 물을 방법이 없으므로 지울 수 있는 것만 바로 지우고, 지우지 못한 곡을 [failed]에 담는다.
+     */
+    fun requestDeleteAll(context: Context, tracks: List<Track>, failed: MutableList<Track>): IntentSender? {
+        if (tracks.isEmpty()) return null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return MediaStore.createDeleteRequest(context.contentResolver, tracks.map { it.uri }).intentSender
+        }
+        tracks.forEach { track ->
+            try {
+                delete(context, track)
+            } catch (e: SecurityException) {
+                failed += track
+            }
+        }
+        return null
+    }
+
+    /**
      * 파일 이름을 바꾼다. 확장자는 그대로 둔다.
      * 다른 앱이 만든 파일이면 SecurityException이 나므로, 시스템 허락을 받은 뒤 다시 부른다.
      */

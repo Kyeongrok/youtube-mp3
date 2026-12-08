@@ -20,7 +20,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -748,7 +751,7 @@ private enum class LibrarySource(val label: String) {
 }
 
 /** 이 앱이 받은 곡, 기기의 다른 음악, 녹음을 나눠 보여 준다. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun LibraryTab(viewModel: MainViewModel) {
     val downloaded by viewModel.tracks.collectAsStateWithLifecycle()
@@ -761,6 +764,13 @@ private fun LibraryTab(viewModel: MainViewModel) {
     var adding by remember { mutableStateOf<Track?>(null) }
     val deleteFromDevice = rememberTrackDeleter(viewModel)
     val renameTrack = rememberTrackRenamer(viewModel)
+    val deleteTracks = rememberTracksDeleter(viewModel)
+    val haptic = LocalHapticFeedback.current
+    // 곡을 길게 누르면 선택 모드가 된다. 하나라도 골라져 있는 동안이 선택 모드다.
+    var selected by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    val selecting = selected.isNotEmpty()
+    BackHandler(selecting) { selected = emptySet() }
+    LaunchedEffect(source) { selected = emptySet() }
     LaunchedEffect(Unit) {
         viewModel.refreshTracks()
         viewModel.refreshDeviceTracks()
@@ -775,9 +785,33 @@ private fun LibraryTab(viewModel: MainViewModel) {
         LibrarySource.Recordings -> recordings
     }
 
+    // 지워졌거나 목록에서 빠진 곡은 선택에서도 뺀다.
+    LaunchedEffect(tracks) {
+        val ids = tracks.mapTo(HashSet()) { it.id }
+        if (!ids.containsAll(selected)) selected = selected intersect ids
+    }
+
     Column(Modifier.fillMaxSize()) {
         if (source != LibrarySource.Downloaded) AudioPermissionBar(viewModel)
-        Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (selecting) {
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { selected = emptySet() }) {
+                    Icon(Icons.Filled.Close, contentDescription = "선택 취소")
+                }
+                Text("${selected.size}개 선택", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                val all = selected.size == tracks.size
+                TextButton(onClick = {
+                    selected = if (all) emptySet() else tracks.mapTo(HashSet()) { it.id }
+                }) { Text(if (all) "선택 해제" else "전체 선택") }
+                IconButton(onClick = {
+                    deleteTracks(tracks.filter { it.id in selected }, source == LibrarySource.Downloaded) {
+                        selected = emptySet()
+                    }
+                }) {
+                    Icon(Icons.Filled.Delete, contentDescription = "선택한 곡 삭제")
+                }
+            }
+        } else Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
                 Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -821,12 +855,31 @@ private fun LibraryTab(viewModel: MainViewModel) {
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding) {
             itemsIndexed(tracks, key = { _, track -> track.id }) { index, track ->
-                // 누른 곡부터 목록 끝까지 이어서 튼다.
+                // 누른 곡부터 목록 끝까지 이어서 튼다. 길게 누르면 선택 모드로 들어가고, 그 동안은 눌러서 고른다.
+                val checked = track.id in selected
                 Row(
-                    Modifier.fillMaxWidth().clickable { Player.play(context, tracks, index) }.padding(start = 16.dp),
+                    Modifier.fillMaxWidth()
+                        .combinedClickable(
+                            onClick = {
+                                if (selecting) {
+                                    selected = if (checked) selected - track.id else selected + track.id
+                                } else {
+                                    Player.play(context, tracks, index)
+                                }
+                            },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                selected = selected + track.id
+                            },
+                        )
+                        .padding(start = if (selecting) 4.dp else 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                    if (selecting) {
+                        Checkbox(checked, onCheckedChange = null, Modifier.padding(12.dp))
+                    } else {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                    }
                     Column(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 4.dp)) {
                         Text(track.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (source != LibrarySource.Downloaded) {
@@ -838,7 +891,7 @@ private fun LibraryTab(viewModel: MainViewModel) {
                             )
                         }
                     }
-                    Box {
+                    if (!selecting) Box {
                         IconButton(onClick = { menuFor = track.id }) {
                             Icon(Icons.Filled.MoreVert, contentDescription = "더 보기")
                         }

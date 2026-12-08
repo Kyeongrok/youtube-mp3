@@ -232,6 +232,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         forgetTrack(track)
     }
 
+    /** 이 앱이 받은 곡 여러 개를 한 번에 지운다. */
+    fun deleteAll(tracks: List<Track>) {
+        tracks.forEach {
+            Player.stopIfPlaying(it)
+            Library.delete(getApplication(), it)
+        }
+        forgetTracks(tracks)
+    }
+
+    /** 파일이 이미 지워진 곡 여러 개를 플레이어와 목록에서 한 번에 뺀다. */
+    fun forgetTracks(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        tracks.forEach(Player::stopIfPlaying)
+        refreshTracks()
+        refreshDeviceTracks()
+        val ids = tracks.map { it.id }.toSet()
+        savePlaylists(mutablePlaylists.value.map { it.copy(trackIds = it.trackIds - ids) })
+    }
+
     /** 파일이 이미 지워진 곡을 플레이어와 목록에서 뺀다. */
     fun forgetTrack(track: Track) {
         Player.stopIfPlaying(track)

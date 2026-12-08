@@ -673,6 +673,73 @@ fun rememberTrackDeleter(viewModel: MainViewModel): (Track) -> Unit {
 }
 
 /**
+ * 여러 곡을 한 번에 지우는 함수를 돌려준다. [ownFiles]가 true면 이 앱이 받은 곡이라 허락 없이 지운다.
+ * 한꺼번에 지우는 일이라 우리 확인 창을 먼저 띄운다. 다만 Android 11부터 기기 파일은 시스템 창이 묻으므로 바로 넘긴다.
+ * 다 지우면(또는 시스템 창에서 허락하면) [onDeleted]를 부른다.
+ */
+@Composable
+fun rememberTracksDeleter(viewModel: MainViewModel): (tracks: List<Track>, ownFiles: Boolean, onDeleted: () -> Unit) -> Unit {
+    val context = LocalContext.current
+    var pending by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var confirming by remember { mutableStateOf<Pair<List<Track>, Boolean>?>(null) }
+    var afterDelete by remember { mutableStateOf<() -> Unit>({}) }
+    val deleteRequest = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            viewModel.forgetTracks(pending)
+            Toast.makeText(context, "${pending.size}곡을 지웠습니다.", Toast.LENGTH_SHORT).show()
+            afterDelete()
+        }
+        pending = emptyList()
+    }
+
+    fun delete(tracks: List<Track>, ownFiles: Boolean) {
+        if (ownFiles) {
+            viewModel.deleteAll(tracks)
+            Toast.makeText(context, "${tracks.size}곡을 지웠습니다.", Toast.LENGTH_SHORT).show()
+            afterDelete()
+            return
+        }
+        val failed = mutableListOf<Track>()
+        val sender = Library.requestDeleteAll(context, tracks, failed)
+        if (sender != null) {
+            pending = tracks
+            deleteRequest.launch(IntentSenderRequest.Builder(sender).build())
+            return
+        }
+        viewModel.forgetTracks(tracks - failed.toSet())
+        val message = if (failed.isEmpty()) {
+            "${tracks.size}곡을 지웠습니다."
+        } else {
+            "${tracks.size - failed.size}곡을 지웠습니다. ${failed.size}곡은 다른 앱의 파일이라 하나씩 지워야 합니다."
+        }
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        afterDelete()
+    }
+
+    confirming?.let { (tracks, ownFiles) ->
+        AlertDialog(
+            onDismissRequest = { confirming = null },
+            title = { Text("${tracks.size}곡 삭제") },
+            text = { Text("고른 ${tracks.size}곡의 파일을 기기에서 완전히 지웁니다. 되돌릴 수 없습니다.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirming = null
+                    delete(tracks, ownFiles)
+                }) { Text("삭제") }
+            },
+            dismissButton = { TextButton(onClick = { confirming = null }) { Text("취소") } },
+        )
+    }
+
+    return { tracks, ownFiles, onDeleted ->
+        if (tracks.isNotEmpty()) {
+            afterDelete = onDeleted
+            if (!ownFiles && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) delete(tracks, false) else confirming = tracks to ownFiles
+        }
+    }
+}
+
+/**
  * 곡 이름(파일 이름)을 바꾸는 창을 띄우는 함수를 돌려준다.
  * 다른 앱이 만든 파일이면 시스템에 고쳐도 되는지 물은 뒤 다시 바꾼다.
  */

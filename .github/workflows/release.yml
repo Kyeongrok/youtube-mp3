@@ -70,6 +70,37 @@ jobs:
             gh release create $tag $assets --title $tag --generate-notes
           }
 
+      # ── 설치판(Setup.exe) + 자동 업데이트: Velopack ─────────────────────
+      # 설치판은 단일 파일이 아닌 보통 폴더 배포를 묶는다. 앱(Starter.cs)이 맨 앞에서 VelopackApp.Build().Run()을 부르고,
+      # 켤 때마다 이 저장소의 릴리즈에서 새 판을 찾는다(YoutubeMp3.Forms/UpdateService.cs).
+      - name: Publish for installer
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart('v')
+          dotnet publish YoutubeMp3/YoutubeMp3.csproj -c Release -r win-x64 --self-contained true -o publish-vpk "-p:Version=$v"
+          if ($LASTEXITCODE -ne 0) { throw "publish 실패" }
+
+      # CLI와 앱의 Velopack 라이브러리(0.0.1298) 판을 맞춘다.
+      - name: Install vpk
+        run: dotnet tool install -g vpk --version 0.0.1298
+
+      # 이전 판을 받아 두면 차이(delta) 패키지를 만들어 업데이트 받는 양이 줄어든다. 첫 설치판일 때는 없어서 실패해도 된다.
+      - name: Download previous release for delta updates
+        continue-on-error: true
+        run: vpk download github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} --outputDir releases
+
+      - name: Pack with Velopack
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart('v')
+          vpk pack --packId YoutubeMp3 --packTitle "YoutubeMp3" --packAuthors "Kyeongrok" --packVersion $v --packDir publish-vpk --mainExe YoutubeMp3.exe --icon YoutubeMp3/Resources/app.ico --outputDir releases
+          if ($LASTEXITCODE -ne 0) { throw "vpk pack 실패" }
+          Get-ChildItem releases | Select-Object Name, Length | Format-Table -AutoSize
+
+      # 위에서 만든 릴리즈에 Setup.exe · nupkg · releases.win.json 등을 붙인다(--merge).
+      - name: Upload installer to GitHub release
+        run: vpk upload github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} --tag ${{ github.ref_name }} --releaseName "${{ github.ref_name }}" --outputDir releases --publish --merge
+
   # 안드로이드판은 android/ 의 Kotlin 앱이다. 윈도우 작업이 릴리즈를 세운 뒤 같은 릴리즈에 APK를 붙인다.
   android:
     runs-on: ubuntu-latest

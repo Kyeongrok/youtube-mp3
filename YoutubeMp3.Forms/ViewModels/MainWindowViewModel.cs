@@ -76,6 +76,43 @@ public partial class MainWindowViewModel : ObservableObject
         {
             Status = $"필수 프로그램 준비 실패: {ex.Message}";
         }
+
+        await CheckForUpdateAsync();
+    }
+
+    /// <summary>설치판(Setup.exe로 깐 것)이면 GitHub 릴리즈에서 새 판을 찾아 받아 두고, 재시작할지 묻는다.
+    /// 단일 exe·zip 판은 설치판이 아니라 아무 일도 하지 않는다.</summary>
+    private async Task CheckForUpdateAsync()
+    {
+        var updater = new UpdateService();
+        var newVersion = await updater.CheckForUpdateAsync();
+        if (newVersion is null)
+            return;
+
+        try
+        {
+            Status = $"새 버전 {newVersion} 받는 중...";
+            await updater.DownloadUpdateAsync(p => Status = $"새 버전 {newVersion} 받는 중... {p}%");
+        }
+        catch (Exception ex)
+        {
+            Status = $"업데이트 받기 실패: {ex.Message}";
+            return;
+        }
+
+        var restart = MessageBox.Show(
+            $"새 버전 {newVersion}을 받았습니다.\n지금 다시 시작해 업데이트할까요?\n(아니요를 누르면 다음에 앱을 켤 때 적용됩니다)",
+            "업데이트",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Information) == MessageBoxResult.Yes;
+        if (restart)
+        {
+            updater.ApplyUpdateAndRestart();
+            return;
+        }
+
+        // 받아 둔 판은 다음 실행 때 VelopackApp.Run()이 알아서 적용한다.
+        Status = $"새 버전 {newVersion}은 다음에 앱을 켤 때 적용됩니다";
     }
 
     public ObservableCollection<VideoSearchResult> SearchResults { get; } = new();

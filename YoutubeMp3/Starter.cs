@@ -1,3 +1,5 @@
+using Velopack;
+
 namespace YoutubeMp3;
 
 public class Starter
@@ -5,6 +7,10 @@ public class Starter
     [STAThread]
     private static void Main(string[] args)
     {
+        // 설치·업데이트·제거 때 Velopack이 이 exe를 특별한 인자로 띄운다. 그때는 여기서 처리하고 바로 끝난다.
+        // 창을 만들기 전에 맨 먼저 불러야 한다.
+        VelopackApp.Build().Run();
+
         _ = new App().Run();
     }
 }

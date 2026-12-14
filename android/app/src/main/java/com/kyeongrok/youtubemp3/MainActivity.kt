@@ -289,7 +289,7 @@ private fun MainScreen(viewModel: MainViewModel) {
         if (game != enteredGame && game == MiniGame.None && Player.state.value.isPlaying) nowPlayingOpen = true
         enteredGame = game
     }
-    if (nowPlayingOpen) NowPlayingSheet(onDismiss = { nowPlayingOpen = false })
+    if (nowPlayingOpen) NowPlayingSheet(viewModel, onDismiss = { nowPlayingOpen = false })
     LaunchedEffect(tab) { AppSettings.saveMusicTab(context, tab) }
     BackHandler(game != MiniGame.Home) { game = MiniGame.Home }
 
@@ -973,11 +973,19 @@ private fun recordingInfo(track: Track): String {
     return "$date · $length"
 }
 
-/** 재생 중인 곡과 그 뒤로 나올 곡들. 하단 재생바의 제목을 누르면 열린다. 왼쪽 손잡이를 끌면 순서가 바뀐다. */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * 재생 중인 곡과 그 뒤로 나올 곡들. 하단 재생바의 제목을 누르면 열린다. 왼쪽 손잡이를 끌면 순서가 바뀐다.
+ * 곡을 길게 누르면 메뉴가 나와 재생목록에 넣을 수 있다(재생목록이 없으면 새로 만들어 넣는다).
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-private fun NowPlayingSheet(onDismiss: () -> Unit) {
+private fun NowPlayingSheet(viewModel: MainViewModel, onDismiss: () -> Unit) {
     val state by Player.state.collectAsStateWithLifecycle()
+    val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+    val haptic = LocalHapticFeedback.current
+    // 메뉴는 목록 위치로 찾는다. 같은 곡이 두 번 들어 있어도 누른 줄에만 뜨게 한다.
+    var menuIndex by remember { mutableStateOf<Int?>(null) }
+    var adding by remember { mutableStateOf<Track?>(null) }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = state.queueIndex)
     val colors = MaterialTheme.colorScheme
 
@@ -1064,7 +1072,13 @@ private fun NowPlayingSheet(onDismiss: () -> Unit) {
                     )
                         .fillMaxWidth()
                         .background(if (current) colors.primaryContainer else colors.surfaceContainerLow)
-                        .clickable { if (!current) Player.playAt(index) }
+                        .combinedClickable(
+                            onClick = { if (!current) Player.playAt(index) },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                menuIndex = index
+                            },
+                        )
                         .padding(end = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1104,17 +1118,33 @@ private fun NowPlayingSheet(onDismiss: () -> Unit) {
                             Text("${index + 1}", color = colors.onSurfaceVariant)
                         }
                     }
-                    Text(
-                        track.title,
-                        Modifier.weight(1f).padding(vertical = 14.dp),
-                        color = if (current) colors.onPrimaryContainer else colors.onSurface,
-                        fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Box(Modifier.weight(1f)) {
+                        Text(
+                            track.title,
+                            Modifier.padding(vertical = 14.dp),
+                            color = if (current) colors.onPrimaryContainer else colors.onSurface,
+                            fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        DropdownMenu(menuIndex == index, { menuIndex = null }) {
+                            DropdownMenuItem(
+                                text = { Text("재생목록에 추가") },
+                                leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                                onClick = {
+                                    menuIndex = null
+                                    adding = track
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }
+    }
+
+    adding?.let { track ->
+        AddToPlaylistDialog(track, playlists, viewModel, onDone = { adding = null })
     }
 }
 

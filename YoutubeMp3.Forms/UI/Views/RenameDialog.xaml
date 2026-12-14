@@ -27,6 +27,7 @@
         </Grid.RowDefinitions>
 
         <TextBlock
+            x:Name="PromptText"
             Grid.Row="0"
             Margin="0,0,0,8"
             FontSize="13"

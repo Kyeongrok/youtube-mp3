@@ -63,6 +63,63 @@ public partial class PlayerView : UserControl
         e.Handled = true;
     }
 
+    // ── 저장한 재생목록 ─────────────────────────────────────────
+
+    // 곡 우클릭 메뉴를 열 때 「재생목록에 추가」 하위 항목을 지금 저장된 재생목록으로 채운다.
+    // 재생목록이 없어도 「+ 새 재생목록」은 늘 있어 바로 만들어 넣을 수 있다.
+    private void OnListContextMenuOpened(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not PlayerViewModel viewModel)
+            return;
+
+        AddToPlaylistMenu.Items.Clear();
+        AddToPlaylistMenu.IsEnabled = PlaylistBox.SelectedItems.Count > 0;
+        foreach (var playlist in viewModel.SavedPlaylists)
+        {
+            AddToPlaylistMenu.Items.Add(CreateMenuItem($"{playlist.Name} ({playlist.Paths.Count}곡)",
+                () => viewModel.AddSelectionToSavedPlaylist(playlist)));
+        }
+
+        if (viewModel.SavedPlaylists.Count > 0)
+            AddToPlaylistMenu.Items.Add(new Separator());
+        AddToPlaylistMenu.Items.Add(CreateMenuItem("+ 새 재생목록", viewModel.AddSelectionToNewPlaylist));
+    }
+
+    // 아래쪽 「재생목록」 버튼: 저장한 재생목록마다 열기·이름 바꾸기·삭제, 맨 아래에 지금 목록 저장.
+    private void OnSavedPlaylistsClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not PlayerViewModel viewModel || sender is not Button button)
+            return;
+
+        var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Top };
+        if (viewModel.SavedPlaylists.Count == 0)
+        {
+            menu.Items.Add(new MenuItem { Header = "저장한 재생목록이 없습니다", IsEnabled = false });
+        }
+
+        foreach (var playlist in viewModel.SavedPlaylists)
+        {
+            var item = new MenuItem { Header = $"{playlist.Name} ({playlist.Paths.Count}곡)" };
+            item.Items.Add(CreateMenuItem("열기(지금 목록을 이 재생목록으로 바꿈)", () => viewModel.OpenSavedPlaylist(playlist)));
+            item.Items.Add(CreateMenuItem("이름 바꾸기", () => viewModel.RenameSavedPlaylist(playlist)));
+            item.Items.Add(CreateMenuItem("삭제", () => viewModel.DeleteSavedPlaylist(playlist)));
+            menu.Items.Add(item);
+        }
+
+        menu.Items.Add(new Separator());
+        var save = CreateMenuItem("+ 지금 목록을 새 재생목록으로 저장", viewModel.SaveCurrentAsNewPlaylist);
+        save.IsEnabled = viewModel.Playlist.Count > 0;
+        menu.Items.Add(save);
+        menu.IsOpen = true;
+    }
+
+    private static MenuItem CreateMenuItem(string header, Action action)
+    {
+        var item = new MenuItem { Header = header };
+        item.Click += (_, _) => action();
+        return item;
+    }
+
     // ── 키보드: ← 10초 뒤로, → 10초 앞으로 ─────────────────────────
 
     private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)

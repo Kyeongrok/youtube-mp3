@@ -40,6 +40,21 @@ public partial class PlaylistItem : ObservableObject
     {
         _path = path;
         _name = System.IO.Path.GetFileName(path);
+        _ = LoadDurationAsync();
+    }
+
+    /// <summary>목록 오른쪽 끝에 보이는 곡 길이(예: 3:42). 읽기 전이나 읽지 못하면 빈 문자열.</summary>
+    [ObservableProperty]
+    private string _durationText = "";
+
+    /// <summary>재생을 시작해 실제 길이를 알게 되면 그 값으로 바꾼다(헤더로 읽은 길이가 틀릴 수 있다).</summary>
+    public void SetDuration(TimeSpan duration) => DurationText = TrackDuration.Format(duration);
+
+    private async Task LoadDurationAsync()
+    {
+        var duration = await TrackDuration.ReadAsync(Path);
+        if (duration is { } value && DurationText.Length == 0)
+            DurationText = TrackDuration.Format(value);
     }
 
     [ObservableProperty]
@@ -128,12 +143,17 @@ public partial class PlayerViewModel : ObservableObject
         _timer.Start();
 
         LoadPlaylist();
+        foreach (var saved in SavedPlaylistStore.Load())
+            SavedPlaylists.Add(saved);
         LoadRepeatMode();
         LoadPlaybackVolume();
         ApplyPlaybackVolume();
     }
 
     public ObservableCollection<PlaylistItem> Playlist { get; } = new();
+
+    /// <summary>이름을 붙여 저장한 재생목록들. 곡 우클릭 「재생목록에 추가」와 아래쪽 「재생목록」 버튼에서 쓴다.</summary>
+    public ObservableCollection<SavedPlaylist> SavedPlaylists { get; } = new();
 
     /// <summary>재생 음량(0~100). 파일 자체를 바꾸는 "볼륨 조정"과 달리 들리는 크기만 바꾼다.</summary>
     [ObservableProperty]
@@ -607,6 +627,8 @@ public partial class PlayerViewModel : ObservableObject
         }
 
         if (deleted.Count > 0)
+            RemoveFromSavedPlaylists(deleted.Select(i => i.Path));
+        if (deleted.Count > 0)
             RemoveFromPlaylist(deleted, deleted.Count == 1 ? "파일 삭제됨" : $"{deleted.Count}개 파일 삭제됨");
         if (error is not null)
             Status = error;
@@ -654,9 +676,11 @@ public partial class PlayerViewModel : ObservableObject
             return;
         }
 
+        var oldPath = item.Path;
         item.Rename(newPath);
         if (ReferenceEquals(item, _current))
             CurrentName = item.Name;
+        ReplaceInSavedPlaylists(oldPath, newPath);
 
         SavePlaylist();
         Status = $"파일명 변경됨 · {item.Name}";
@@ -784,6 +808,7 @@ public partial class PlayerViewModel : ObservableObject
     /// 그대로 두면 목록에 이미 지워진 파일이 남는다.</summary>
     public void ReplacePath(string oldPath, string newPath)
     {
+        ReplaceInSavedPlaylists(oldPath, newPath);
         var item = Playlist.FirstOrDefault(i => string.Equals(i.Path, oldPath, StringComparison.OrdinalIgnoreCase));
         if (item is null)
             return;
@@ -859,7 +884,10 @@ public partial class PlayerViewModel : ObservableObject
     private void OnMediaOpened(object? sender, EventArgs e)
     {
         if (_player.NaturalDuration.HasTimeSpan)
+        {
             DurationSeconds = _player.NaturalDuration.TimeSpan.TotalSeconds;
+            _current?.SetDuration(_player.NaturalDuration.TimeSpan);
+        }
     }
 
     private void OnTick(object? sender, EventArgs e)
@@ -882,6 +910,150 @@ public partial class PlayerViewModel : ObservableObject
         if (_suppressSeek || _current is null)
             return;
         _player.Position = TimeSpan.FromSeconds(value);
+    }
+
+    // ── 저장한 재생목록 ─────────────────────────────────────────
+
+    /// <summary>선택한 곡들을 저장한 재생목록 끝에 넣는다. 이미 있는 곡은 건너뛴다.</summary>
+    public void AddSelectionToSavedPlaylist(SavedPlaylist playlist)
+    {
+        var targets = SelectionTargets();
+        if (targets.Count == 0)
+            return;
+
+        var added = 0;
+        foreach (var item in targets)
+        {
+            if (playlist.Paths.Any(p => string.Equals(p, item.Path, StringComparison.OrdinalIgnoreCase)))
+                continue;
+            playlist.Paths.Add(item.Path);
+            added++;
+        }
+
+        SavedPlaylistStore.Save(SavedPlaylists);
+        Status = added > 0
+            ? $"'{playlist.Name}'에 {added}곡 추가함 · 총 {playlist.Paths.Count}곡"
+            : $"'{playlist.Name}'에 이미 있는 곡입니다";
+    }
+
+    /// <summary>이름을 받아 새 재생목록을 만들고 선택한 곡들을 넣는다.</summary>
+    public void AddSelectionToNewPlaylist()
+    {
+        if (SelectionTargets().Count == 0)
+            return;
+        var playlist = CreateSavedPlaylist();
+        if (playlist is not null)
+            AddSelectionToSavedPlaylist(playlist);
+    }
+
+    /// <summary>지금 목록 전체를 새 재생목록으로 저장한다.</summary>
+    public void SaveCurrentAsNewPlaylist()
+    {
+        if (Playlist.Count == 0)
+        {
+            Status = "저장할 곡이 없습니다";
+            return;
+        }
+
+        var playlist = CreateSavedPlaylist();
+        if (playlist is null)
+            return;
+        playlist.Paths.AddRange(Playlist.Select(i => i.Path));
+        SavedPlaylistStore.Save(SavedPlaylists);
+        Status = $"'{playlist.Name}' 재생목록으로 {playlist.Paths.Count}곡 저장함";
+    }
+
+    /// <summary>저장한 재생목록으로 지금 목록을 바꾸고 첫 곡부터 재생한다. 없어진 파일은 건너뛴다.</summary>
+    public void OpenSavedPlaylist(SavedPlaylist playlist)
+    {
+        var paths = playlist.Paths.Where(File.Exists).ToList();
+        if (paths.Count == 0)
+        {
+            Status = $"'{playlist.Name}'에 재생할 수 있는 곡이 없습니다";
+            return;
+        }
+
+        _player.Stop();
+        IsPlaying = false;
+        _current = null;
+        CurrentName = "재생 중인 곡이 없습니다";
+        Playlist.Clear();
+        foreach (var path in paths)
+            TryAdd(path);
+        SavePlaylist();
+
+        PlayItem(Playlist.FirstOrDefault());
+        var missing = playlist.Paths.Count - paths.Count;
+        Status = $"'{playlist.Name}' 재생목록 {Playlist.Count}곡" + (missing > 0 ? $" · 없어진 파일 {missing}개는 뺌" : "");
+    }
+
+    public void RenameSavedPlaylist(SavedPlaylist playlist)
+    {
+        var name = RenameDialog.PromptForName(Application.Current.MainWindow, playlist.Name, "재생목록 이름 바꾸기", "새 이름을 입력하세요");
+        if (name is null || name == playlist.Name)
+            return;
+
+        // 메뉴는 열 때마다 새로 만들어지므로 이름만 바꿔 저장하면 된다.
+        playlist.Name = name;
+        SavedPlaylistStore.Save(SavedPlaylists);
+        Status = $"재생목록 이름을 '{name}'(으)로 바꿨습니다";
+    }
+
+    public void DeleteSavedPlaylist(SavedPlaylist playlist)
+    {
+        var confirmed = MessageBox.Show(
+            $"'{playlist.Name}' 재생목록을 삭제할까요?\n곡 파일은 지워지지 않습니다.",
+            "재생목록 삭제",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question) == MessageBoxResult.Yes;
+        if (!confirmed)
+            return;
+
+        SavedPlaylists.Remove(playlist);
+        SavedPlaylistStore.Save(SavedPlaylists);
+        Status = $"'{playlist.Name}' 재생목록을 삭제했습니다";
+    }
+
+    private SavedPlaylist? CreateSavedPlaylist()
+    {
+        var name = RenameDialog.PromptForName(Application.Current.MainWindow, $"재생목록 {SavedPlaylists.Count + 1}", "새 재생목록", "재생목록 이름을 입력하세요");
+        if (name is null)
+            return null;
+
+        var playlist = new SavedPlaylist { Name = name };
+        SavedPlaylists.Add(playlist);
+        SavedPlaylistStore.Save(SavedPlaylists);
+        return playlist;
+    }
+
+    private void ReplaceInSavedPlaylists(string oldPath, string newPath)
+    {
+        var changed = false;
+        foreach (var playlist in SavedPlaylists)
+        {
+            for (var i = 0; i < playlist.Paths.Count; i++)
+            {
+                if (string.Equals(playlist.Paths[i], oldPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    playlist.Paths[i] = newPath;
+                    changed = true;
+                }
+            }
+        }
+
+        if (changed)
+            SavedPlaylistStore.Save(SavedPlaylists);
+    }
+
+    private void RemoveFromSavedPlaylists(IEnumerable<string> paths)
+    {
+        var gone = paths.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var changed = false;
+        foreach (var playlist in SavedPlaylists)
+            changed |= playlist.Paths.RemoveAll(gone.Contains) > 0;
+
+        if (changed)
+            SavedPlaylistStore.Save(SavedPlaylists);
     }
 
     private void LoadPlaylist()

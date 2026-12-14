@@ -331,7 +331,10 @@
             <!--  Ctrl/Shift+클릭으로 여러 곡을 골라 제거·파일 삭제를 한 번에 할 수 있다(Delete 키 = 재생목록에서 제거)  -->
             <!--  우클릭한 곡을 대상으로 메뉴를 실행한다(코드비하인드에서 먼저 선택 처리)  -->
             <ListBox.ContextMenu>
-                <ContextMenu>
+                <ContextMenu Opened="OnListContextMenuOpened">
+                    <!--  하위 항목(저장한 재생목록들 + 새 재생목록)은 메뉴를 열 때 코드비하인드에서 채운다  -->
+                    <MenuItem x:Name="AddToPlaylistMenu" Header="재생목록에 추가" />
+                    <Separator />
                     <MenuItem Command="{Binding PlacementTarget.DataContext.AdjustSelectedVolumeCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="볼륨 조정" />
                     <MenuItem Command="{Binding PlacementTarget.DataContext.EditSelectedFileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="편집(구간 잘라내기)" />
                     <MenuItem Command="{Binding PlacementTarget.DataContext.RenameSelectedFileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="파일명 변경" />
@@ -414,6 +417,7 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="11" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <!--  현재 재생 곡 표시(▶)  -->
                         <TextBlock
@@ -432,12 +436,22 @@
                             Text="{Binding Name}"
                             TextTrimming="CharacterEllipsis"
                             ToolTip="{Binding Path}" />
+                        <!--  곡 길이: 제목이 길면 제목 쪽이 줄어들고 길이는 항상 오른쪽 끝에 보인다  -->
+                        <TextBlock
+                            x:Name="Duration"
+                            Grid.Column="2"
+                            Margin="8,0,4,0"
+                            VerticalAlignment="Center"
+                            FontSize="12"
+                            Foreground="#999999"
+                            Text="{Binding DurationText}" />
                     </Grid>
                     <DataTemplate.Triggers>
                         <DataTrigger Binding="{Binding IsCurrent}" Value="True">
                             <Setter TargetName="Marker" Property="Visibility" Value="Visible" />
                             <Setter TargetName="Title" Property="Foreground" Value="#4CC2FF" />
                             <Setter TargetName="Title" Property="FontWeight" Value="SemiBold" />
+                            <Setter TargetName="Duration" Property="Foreground" Value="#4CC2FF" />
                         </DataTrigger>
                     </DataTemplate.Triggers>
                 </DataTemplate>
@@ -474,6 +488,7 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0" VerticalAlignment="Center">
                 <TextBlock
@@ -500,8 +515,18 @@
                 </TextBlock>
             </StackPanel>
             <!--  클립보드에 유튜브 주소가 있을 때만: 붙여넣고 곧바로 추출(끝나면 재생목록에 추가되어 재생된다)  -->
+            <!--  저장한 재생목록 열기·이름 바꾸기·삭제, 지금 목록을 새 재생목록으로 저장(메뉴는 코드비하인드에서 만든다)  -->
             <Button
                 Grid.Column="1"
+                Margin="8,0,0,0"
+                Padding="12,0"
+                VerticalAlignment="Center"
+                Click="OnSavedPlaylistsClick"
+                Content="📂 재생목록"
+                Style="{StaticResource SecondaryButtonStyle}"
+                ToolTip="저장한 재생목록을 열거나 지금 목록을 새 재생목록으로 저장합니다" />
+            <Button
+                Grid.Column="2"
                 Width="130"
                 Margin="8,0,0,0"
                 VerticalAlignment="Center"

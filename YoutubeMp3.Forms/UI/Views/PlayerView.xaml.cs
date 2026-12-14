@@ -74,18 +74,24 @@ public partial class PlayerView : UserControl
 
         AddToPlaylistMenu.Items.Clear();
         AddToPlaylistMenu.IsEnabled = PlaylistBox.SelectedItems.Count > 0;
-        foreach (var playlist in viewModel.SavedPlaylists)
+        // 보고 있는 재생목록은 빼고, 지금 재생 중인 재생목록은 ▶로 표시해 맨 위에 둔다(넣으면 재생이 끊기지 않고 차례가 오면 나온다).
+        var targets = viewModel.SavedPlaylists
+            .Where(p => !ReferenceEquals(p, viewModel.ViewedPlaylist))
+            .OrderByDescending(p => ReferenceEquals(p, viewModel.PlayingPlaylist))
+            .ToList();
+        foreach (var playlist in targets)
         {
-            AddToPlaylistMenu.Items.Add(CreateMenuItem($"{playlist.Name} ({playlist.Paths.Count}곡)",
+            var playing = ReferenceEquals(playlist, viewModel.PlayingPlaylist) ? "▶ " : "";
+            AddToPlaylistMenu.Items.Add(CreateMenuItem($"{playing}{playlist.Name} ({playlist.Paths.Count}곡)",
                 () => viewModel.AddSelectionToSavedPlaylist(playlist)));
         }
 
-        if (viewModel.SavedPlaylists.Count > 0)
+        if (targets.Count > 0)
             AddToPlaylistMenu.Items.Add(new Separator());
         AddToPlaylistMenu.Items.Add(CreateMenuItem("+ 새 재생목록", viewModel.AddSelectionToNewPlaylist));
     }
 
-    // 아래쪽 「재생목록」 버튼: 저장한 재생목록마다 열기·이름 바꾸기·삭제, 맨 아래에 지금 목록 저장.
+    // 아래쪽 「재생목록」 버튼: 저장한 재생목록마다 보기·처음부터 재생·이름 바꾸기·삭제, 맨 아래에 새 재생목록.
     private void OnSavedPlaylistsClick(object sender, RoutedEventArgs e)
     {
         if (DataContext is not PlayerViewModel viewModel || sender is not Button button)
@@ -102,7 +108,8 @@ public partial class PlayerView : UserControl
         foreach (var playlist in viewModel.SavedPlaylists)
         {
             var item = new MenuItem { Header = $"{playlist.Name} ({playlist.Paths.Count}곡)" };
-            item.Items.Add(CreateMenuItem("열기(지금 목록을 이 재생목록으로 바꿈)", () => viewModel.OpenSavedPlaylist(playlist)));
+            item.Items.Add(CreateMenuItem("보기(재생은 그대로)", () => viewModel.ShowSavedPlaylist(playlist)));
+            item.Items.Add(CreateMenuItem("처음부터 재생", () => viewModel.OpenSavedPlaylist(playlist)));
             item.Items.Add(CreateMenuItem("이름 바꾸기", () => viewModel.RenameSavedPlaylist(playlist)));
             item.Items.Add(CreateMenuItem("삭제", () => viewModel.DeleteSavedPlaylist(playlist)));
             menu.Items.Add(item);
@@ -110,9 +117,6 @@ public partial class PlayerView : UserControl
 
         menu.Items.Add(new Separator());
         menu.Items.Add(CreateMenuItem("+ 새 재생목록", viewModel.CreateEmptyPlaylist));
-        var save = CreateMenuItem("+ 지금 목록을 새 재생목록으로 저장", viewModel.SaveCurrentAsNewPlaylist);
-        save.IsEnabled = viewModel.Playlist.Count > 0;
-        menu.Items.Add(save);
         menu.IsOpen = true;
     }
 

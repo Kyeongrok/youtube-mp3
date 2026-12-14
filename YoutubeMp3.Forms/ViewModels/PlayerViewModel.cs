@@ -75,6 +75,37 @@ public partial class PlaylistItem : ObservableObject
     }
 }
 
+/// <summary>플레이어 목록 위 탭 하나: 「전체 곡」(Playlist가 null) 또는 저장한 재생목록 하나.
+/// 탭을 바꿔도 보는 목록만 바뀌고, 재생은 곡을 재생한 탭의 목록에서 계속 이어진다.</summary>
+public partial class ListTab : ObservableObject
+{
+    public ListTab(SavedPlaylist? playlist, ObservableCollection<PlaylistItem> items)
+    {
+        Playlist = playlist;
+        Items = items;
+        if (playlist is not null)
+        {
+            playlist.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(SavedPlaylist.Name))
+                    OnPropertyChanged(nameof(Title));
+            };
+        }
+    }
+
+    /// <summary>null이면 「전체 곡」 탭.</summary>
+    public SavedPlaylist? Playlist { get; }
+
+    /// <summary>탭에 보이는 곡들. 곡 객체는 모든 탭이 같은 것을 써서 재생 중 표시·길이가 함께 보인다.</summary>
+    public ObservableCollection<PlaylistItem> Items { get; }
+
+    public string Title => Playlist?.Name ?? "전체 곡";
+
+    /// <summary>지금 재생 중인 곡이 이 탭의 목록에서 나왔는지. 탭에 ▶로 표시한다.</summary>
+    [ObservableProperty]
+    private bool _isPlaying;
+}
+
 /// <summary>
 /// 드래그앤드롭으로 채우는 재생목록 플레이어. 목록은 앱 데이터 폴더의 텍스트 파일에
 /// 저장했다가 다음 실행 때 자동으로 불러온다. 재생은 WPF MediaPlayer로 처리한다.
@@ -142,18 +173,142 @@ public partial class PlayerViewModel : ObservableObject
         _timer.Tick += OnTick;
         _timer.Start();
 
+        _libraryTab = new ListTab(null, Library);
+        Tabs.Add(_libraryTab);
         LoadPlaylist();
         foreach (var saved in SavedPlaylistStore.Load())
-            SavedPlaylists.Add(saved);
+            AddSavedPlaylistTab(saved);
+        // 예전에는 재생목록을 열면 전체 목록이 그 재생목록으로 바뀌어 곡들이 빠졌다. 재생목록에 든 곡은 전체 곡에도 넣어 되살린다.
+        var restored = 0;
+        foreach (var tab in Tabs.Skip(1))
+            foreach (var item in tab.Items)
+                if (!Library.Contains(item))
+                {
+                    Library.Add(item);
+                    restored++;
+                }
+        if (restored > 0)
+            SavePlaylist();
+
+        _selectedTab = _libraryTab;
+        _playlist = Library;
+        _queueTab = _libraryTab;
         LoadRepeatMode();
         LoadPlaybackVolume();
         ApplyPlaybackVolume();
     }
 
-    public ObservableCollection<PlaylistItem> Playlist { get; } = new();
+    /// <summary>「전체 곡」: 지금까지 넣은 모든 곡(playlist.txt). 저장한 재생목록을 열어도 바뀌지 않는다.</summary>
+    public ObservableCollection<PlaylistItem> Library { get; } = new();
+
+    /// <summary>목록 위 탭들: 맨 앞 「전체 곡」, 그 뒤로 저장한 재생목록마다 하나.</summary>
+    public ObservableCollection<ListTab> Tabs { get; } = new();
+
+    private readonly ListTab _libraryTab;
+
+    // 경로마다 곡 객체 하나. 전체 곡과 재생목록들이 같은 객체를 나눠 쓴다.
+    private readonly Dictionary<string, PlaylistItem> _items = new(StringComparer.OrdinalIgnoreCase);
+
+    // 재생을 이어 갈 목록(곡을 재생한 탭). 다른 탭을 보고 있어도 다음 곡은 여기서 고른다.
+    private ListTab _queueTab;
+
+    /// <summary>지금 보고 있는 탭.</summary>
+    [ObservableProperty]
+    private ListTab? _selectedTab;
+
+    /// <summary>화면 목록에 보이는 곡들(지금 보고 있는 탭의 목록).</summary>
+    [ObservableProperty]
+    private ObservableCollection<PlaylistItem> _playlist;
+
+    /// <summary>지금 보고 있는 재생목록. 「전체 곡」을 보고 있으면 null.</summary>
+    public SavedPlaylist? ViewedPlaylist => SelectedTab?.Playlist;
+
+    partial void OnSelectedTabChanged(ListTab? value)
+    {
+        // 보던 재생목록이 삭제되는 등 선택이 비면 전체 곡으로 돌아간다.
+        if (value is null)
+        {
+            SelectedTab = _libraryTab;
+            return;
+        }
+
+        Playlist = value.Items;
+        if (_current is not null && Playlist.Contains(_current))
+            SelectedItem = _current;
+        OnPropertyChanged(nameof(ViewedPlaylist));
+    }
 
     /// <summary>이름을 붙여 저장한 재생목록들. 곡 우클릭 「재생목록에 추가」와 아래쪽 「재생목록」 버튼에서 쓴다.</summary>
     public ObservableCollection<SavedPlaylist> SavedPlaylists { get; } = new();
+
+    private PlaylistItem GetItem(string path)
+    {
+        if (!_items.TryGetValue(path, out var item))
+        {
+            item = new PlaylistItem(path);
+            _items[path] = item;
+        }
+
+        return item;
+    }
+
+    private ListTab TabOf(SavedPlaylist playlist) => Tabs.First(t => ReferenceEquals(t.Playlist, playlist));
+
+    private ListTab? TabOf(ObservableCollection<PlaylistItem> list) => Tabs.FirstOrDefault(t => ReferenceEquals(t.Items, list));
+
+    private void AddSavedPlaylistTab(SavedPlaylist playlist)
+    {
+        var items = new ObservableCollection<PlaylistItem>();
+        foreach (var path in playlist.Paths.Where(File.Exists))
+        {
+            var item = GetItem(path);
+            if (!items.Contains(item))
+                items.Add(item);
+        }
+
+        SavedPlaylists.Add(playlist);
+        Tabs.Add(new ListTab(playlist, items));
+    }
+
+    /// <summary>목록이 바뀐 뒤 저장한다: 전체 곡이면 playlist.txt, 재생목록이면 playlists.json.</summary>
+    private void Persist(ObservableCollection<PlaylistItem> list)
+    {
+        var tab = TabOf(list);
+        if (tab?.Playlist is null)
+        {
+            if (ReferenceEquals(list, Library))
+                SavePlaylist();
+            return;
+        }
+
+        tab.Playlist.Paths = list.Select(i => i.Path).ToList();
+        tab.Playlist.NotifyCountChanged();
+        SavedPlaylistStore.Save(SavedPlaylists);
+    }
+
+    private void PersistAll()
+    {
+        SavePlaylist();
+        foreach (var tab in Tabs.Skip(1))
+        {
+            tab.Playlist!.Paths = tab.Items.Select(i => i.Path).ToList();
+            tab.Playlist.NotifyCountChanged();
+        }
+
+        SavedPlaylistStore.Save(SavedPlaylists);
+    }
+
+    private void SetQueue(ListTab tab)
+    {
+        _queueTab.IsPlaying = false;
+        _queueTab = tab;
+        _queueTab.IsPlaying = _current is not null;
+    }
+
+    private ObservableCollection<PlaylistItem> Queue => _queueTab.Items;
+
+    /// <summary>지금 곡이 나오고 있는 재생목록. 전체 곡에서 재생 중이거나 재생 중인 곡이 없으면 null.</summary>
+    public SavedPlaylist? PlayingPlaylist => _current is null ? null : _queueTab.Playlist;
 
     /// <summary>재생 음량(0~100). 파일 자체를 바꾸는 "볼륨 조정"과 달리 들리는 크기만 바꾼다.</summary>
     [ObservableProperty]
@@ -285,27 +440,26 @@ public partial class PlayerViewModel : ObservableObject
         return TimeSpan.FromSeconds(seconds).ToString(@"m\:ss");
     }
 
-    /// <summary>드롭된 경로(파일/폴더)를 재생목록에 추가한다. 중복·미지원 파일은 건너뛴다.</summary>
+    /// <summary>드롭된 경로(파일/폴더)를 전체 곡에 추가한다. 재생목록 탭을 보고 있으면 그 재생목록에도 넣는다. 중복·미지원 파일은 건너뛴다.</summary>
     public void AddFiles(IEnumerable<string> paths)
     {
         var added = 0;
         foreach (var path in paths)
         {
-            if (Directory.Exists(path))
+            var files = Directory.Exists(path) ? SafeEnumerate(path) : new[] { path };
+            foreach (var file in files)
             {
-                foreach (var file in SafeEnumerate(path))
-                    if (TryAdd(file))
-                        added++;
-            }
-            else if (TryAdd(path))
-            {
-                added++;
+                var toLibrary = TryAdd(Library, file);
+                var toShown = !ReferenceEquals(Playlist, Library) && TryAdd(Playlist, file);
+                if (ReferenceEquals(Playlist, Library) ? toLibrary : toShown)
+                    added++;
             }
         }
 
         if (added > 0)
         {
             SavePlaylist();
+            Persist(Playlist);
             Status = $"{added}곡 추가됨 · 총 {Playlist.Count}곡";
         }
     }
@@ -313,47 +467,48 @@ public partial class PlayerViewModel : ObservableObject
     /// <summary>목록에서 이 곡이 보이도록 화면에 스크롤을 요청한다.</summary>
     public event Action<PlaylistItem>? RevealRequested;
 
-    /// <summary>파일을 재생목록 맨 아래에 넣고 바로 재생한다. 이미 있던 곡이면 맨 아래로 옮긴다.</summary>
+    /// <summary>파일을 전체 곡 맨 아래에 넣고 전체 곡 탭에서 바로 재생한다. 이미 있던 곡이면 맨 아래로 옮긴다.</summary>
     public void AddAndPlay(string path)
     {
-        AddFiles(new[] { path });
-        var item = Playlist.FirstOrDefault(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase));
-        if (item is null)
+        TryAdd(Library, path);
+        if (!_items.TryGetValue(path, out var item) || !Library.Contains(item))
             return;
 
-        var index = Playlist.IndexOf(item);
-        if (index != Playlist.Count - 1)
-        {
-            Playlist.Move(index, Playlist.Count - 1);
-            SavePlaylist();
-        }
+        var index = Library.IndexOf(item);
+        if (index != Library.Count - 1)
+            Library.Move(index, Library.Count - 1);
+        SavePlaylist();
 
+        SelectedTab = _libraryTab;
         PlayItem(item);
         RevealRequested?.Invoke(item);
     }
 
-    /// <summary>곡을 재생목록에 넣되 바로 재생하지 않고, 지금 곡 바로 다음 차례로 둔다(재생 중인 곡이 없으면 맨 끝).</summary>
+    /// <summary>곡을 전체 곡에 넣고, 지금 재생 중인 목록에서 지금 곡 바로 다음 차례로 둔다(재생 중인 곡이 없으면 맨 끝).
+    /// 재생목록을 재생 중이면 그 재생목록에도 들어간다.</summary>
     public void AddNext(string path)
     {
-        AddFiles(new[] { path });
-        var item = Playlist.FirstOrDefault(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase));
-        if (item is null || ReferenceEquals(item, _current))
+        if (TryAdd(Library, path))
+            SavePlaylist();
+        if (!_items.TryGetValue(path, out var item) || !Library.Contains(item) || ReferenceEquals(item, _current))
             return;
 
-        var index = Playlist.IndexOf(item);
-        var currentIndex = _current is null ? -1 : Playlist.IndexOf(_current);
-        var target = currentIndex < 0 ? Playlist.Count - 1 : (index > currentIndex ? currentIndex + 1 : currentIndex);
+        var queue = Queue;
+        if (!queue.Contains(item))
+            queue.Add(item);
+        var index = queue.IndexOf(item);
+        var currentIndex = _current is null ? -1 : queue.IndexOf(_current);
+        var target = currentIndex < 0 ? queue.Count - 1 : (index > currentIndex ? currentIndex + 1 : currentIndex);
         if (index != target)
-        {
-            Playlist.Move(index, target);
-            SavePlaylist();
-        }
+            queue.Move(index, target);
+        Persist(queue);
 
         Status = $"다음 곡으로 추가됨: {Path.GetFileNameWithoutExtension(path)}";
-        RevealRequested?.Invoke(item);
+        if (ReferenceEquals(queue, Playlist))
+            RevealRequested?.Invoke(item);
     }
 
-    /// <summary>드래그로 순서를 바꾼다. target이 null이면 맨 끝으로 이동한다.</summary>
+    /// <summary>드래그로 보고 있는 목록의 순서를 바꾼다. target이 null이면 맨 끝으로 이동한다.</summary>
     public void MoveItem(PlaylistItem source, PlaylistItem? target)
     {
         var oldIndex = Playlist.IndexOf(source);
@@ -365,7 +520,7 @@ public partial class PlayerViewModel : ObservableObject
             return;
 
         Playlist.Move(oldIndex, newIndex);
-        SavePlaylist();
+        Persist(Playlist);
     }
 
     private static IEnumerable<string> SafeEnumerate(string directory)
@@ -380,21 +535,23 @@ public partial class PlayerViewModel : ObservableObject
         }
     }
 
-    private bool TryAdd(string path)
+    private bool TryAdd(ObservableCollection<PlaylistItem> list, string path)
     {
         if (!File.Exists(path))
             return false;
         var ext = Path.GetExtension(path).ToLowerInvariant();
         if (!SupportedExtensions.Contains(ext))
             return false;
-        if (Playlist.Any(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase)))
+
+        var item = GetItem(path);
+        if (list.Contains(item))
             return false;
 
-        Playlist.Add(new PlaylistItem(path));
+        list.Add(item);
         return true;
     }
 
-    /// <summary>특정 곡을 재생한다(없으면 선택 곡 → 첫 곡 순으로).</summary>
+    /// <summary>보고 있는 목록의 곡을 재생한다(없으면 선택 곡 → 첫 곡 순으로). 이후 다음 곡은 이 목록에서 고른다.</summary>
     [RelayCommand]
     private void PlayItem(PlaylistItem? item)
     {
@@ -402,6 +559,14 @@ public partial class PlayerViewModel : ObservableObject
         if (item is null)
             return;
 
+        if (Playlist.Contains(item) && SelectedTab is not null)
+            SetQueue(SelectedTab);
+        PlayTrack(item);
+    }
+
+    // 재생할 목록은 그대로 두고 이 곡을 연다(다음·이전·반복·셔플).
+    private void PlayTrack(PlaylistItem item)
+    {
         SetCurrent(item);
         try
         {
@@ -435,7 +600,7 @@ public partial class PlayerViewModel : ObservableObject
         // 파일을 놓아주느라 닫아 둔 상태면 다시 열어서 처음부터 재생한다.
         if (_mediaClosed)
         {
-            PlayItem(_current);
+            PlayTrack(_current);
             return;
         }
 
@@ -499,14 +664,14 @@ public partial class PlayerViewModel : ObservableObject
     /// <summary>곡이 끝까지 재생되었을 때(자동) 반복 모드에 따라 다음 동작을 결정한다.</summary>
     private void AdvanceOnMediaEnded()
     {
-        if (Playlist.Count == 0)
+        if (Queue.Count == 0)
             return;
 
         switch (RepeatMode)
         {
             case RepeatMode.RepeatOne:
                 if (_current is not null)
-                    PlayItem(_current);
+                    PlayTrack(_current);
                 return;
             case RepeatMode.Shuffle:
                 PlayRandom();
@@ -523,12 +688,12 @@ public partial class PlayerViewModel : ObservableObject
 
     private void PlaySequential(int step, bool wrap, string? stopStatus = null)
     {
-        if (Playlist.Count == 0)
+        if (Queue.Count == 0)
             return;
 
-        var idx = _current is null ? -1 : Playlist.IndexOf(_current);
+        var idx = _current is null ? -1 : Queue.IndexOf(_current);
         var newIdx = idx + step;
-        if (newIdx < 0 || newIdx >= Playlist.Count)
+        if (newIdx < 0 || newIdx >= Queue.Count)
         {
             if (!wrap)
             {
@@ -539,29 +704,29 @@ public partial class PlayerViewModel : ObservableObject
                 return;
             }
 
-            newIdx = ((newIdx % Playlist.Count) + Playlist.Count) % Playlist.Count;
+            newIdx = ((newIdx % Queue.Count) + Queue.Count) % Queue.Count;
         }
 
-        PlayItem(Playlist[newIdx]);
+        PlayTrack(Queue[newIdx]);
     }
 
     private void PlayRandom()
     {
-        if (Playlist.Count == 0)
+        if (Queue.Count == 0)
             return;
-        if (Playlist.Count == 1)
+        if (Queue.Count == 1)
         {
-            PlayItem(Playlist[0]);
+            PlayTrack(Queue[0]);
             return;
         }
 
         PlaylistItem candidate;
         do
         {
-            candidate = Playlist[_random.Next(Playlist.Count)];
+            candidate = Queue[_random.Next(Queue.Count)];
         } while (ReferenceEquals(candidate, _current));
 
-        PlayItem(candidate);
+        PlayTrack(candidate);
     }
 
     // 목록에서 Ctrl/Shift+클릭으로 고른 곡들. ListBox.SelectedItems는 바인딩이 안 돼 뷰가 SetSelection으로 넘겨 준다.
@@ -586,7 +751,8 @@ public partial class PlayerViewModel : ObservableObject
         if (targets.Count == 0)
             return;
 
-        RemoveFromPlaylist(targets, targets.Count == 1 ? "삭제됨" : $"{targets.Count}곡 삭제됨");
+        var where = ViewedPlaylist is null ? "전체 곡" : $"'{ViewedPlaylist.Name}'";
+        RemoveFromList(Playlist, targets, targets.Count == 1 ? $"{where}에서 뺌" : $"{where}에서 {targets.Count}곡 뺌");
     }
 
     /// <summary>선택한 곡들을 재생목록에서 빼는 것뿐 아니라 디스크의 실제 파일도 지운다. 되돌릴 수 없어 먼저 확인을 받는다.</summary>
@@ -627,9 +793,7 @@ public partial class PlayerViewModel : ObservableObject
         }
 
         if (deleted.Count > 0)
-            RemoveFromSavedPlaylists(deleted.Select(i => i.Path));
-        if (deleted.Count > 0)
-            RemoveFromPlaylist(deleted, deleted.Count == 1 ? "파일 삭제됨" : $"{deleted.Count}개 파일 삭제됨");
+            RemoveEverywhere(deleted, deleted.Count == 1 ? "파일 삭제됨" : $"{deleted.Count}개 파일 삭제됨");
         if (error is not null)
             Status = error;
     }
@@ -676,13 +840,8 @@ public partial class PlayerViewModel : ObservableObject
             return;
         }
 
-        var oldPath = item.Path;
-        item.Rename(newPath);
-        if (ReferenceEquals(item, _current))
-            CurrentName = item.Name;
-        ReplaceInSavedPlaylists(oldPath, newPath);
-
-        SavePlaylist();
+        RenameItem(item, newPath);
+        PersistAll();
         Status = $"파일명 변경됨 · {item.Name}";
     }
 
@@ -763,27 +922,55 @@ public partial class PlayerViewModel : ObservableObject
         }
     }
 
-    // 재생목록에서 제거하는 공통 처리(현재 곡이면 정지 + 강조 해제 + 저장 + 상태 표시).
-    private void RemoveFromPlaylist(PlaylistItem item, string statusVerb) =>
-        RemoveFromPlaylist(new[] { item }, statusVerb);
+    // 목록 하나에서 곡들을 뺀다. 재생 중인 목록에서 지금 곡을 빼면 재생을 멈춘다.
+    private void RemoveFromList(ObservableCollection<PlaylistItem> list, IReadOnlyCollection<PlaylistItem> items, string statusVerb)
+    {
+        foreach (var item in items)
+        {
+            if (ReferenceEquals(item, _current) && ReferenceEquals(list, Queue))
+                StopCurrent();
+            list.Remove(item);
+        }
 
-    private void RemoveFromPlaylist(IReadOnlyCollection<PlaylistItem> items, string statusVerb)
+        Persist(list);
+        Status = $"{statusVerb} · 총 {list.Count}곡";
+    }
+
+    // 파일이 없어진 곡을 전체 곡과 모든 재생목록에서 뺀다.
+    private void RemoveEverywhere(IReadOnlyCollection<PlaylistItem> items, string statusVerb)
     {
         foreach (var item in items)
         {
             if (ReferenceEquals(item, _current))
-            {
-                _player.Stop();
-                IsPlaying = false;
-                _current = null;
-                CurrentName = "재생 중인 곡이 없습니다";
-            }
-
-            Playlist.Remove(item);
+                StopCurrent();
+            foreach (var tab in Tabs)
+                tab.Items.Remove(item);
+            _items.Remove(item.Path);
         }
 
-        SavePlaylist();
+        PersistAll();
         Status = $"{statusVerb} · 총 {Playlist.Count}곡";
+    }
+
+    private void StopCurrent()
+    {
+        _player.Stop();
+        IsPlaying = false;
+        if (_current is not null)
+            _current.IsCurrent = false;
+        _current = null;
+        _queueTab.IsPlaying = false;
+        CurrentName = "재생 중인 곡이 없습니다";
+    }
+
+    // 파일명이 바뀐 곡의 경로를 고친다. 모든 목록이 같은 곡 객체를 쓰므로 한 번만 바꾸면 된다.
+    private void RenameItem(PlaylistItem item, string newPath)
+    {
+        _items.Remove(item.Path);
+        item.Rename(newPath);
+        _items[newPath] = item;
+        if (ReferenceEquals(item, _current))
+            CurrentName = item.Name;
     }
 
     /// <summary>다른 화면에서 이 파일을 지우거나 옮길 수 있도록 재생을 끊고 파일 핸들을 놓는다.
@@ -808,25 +995,33 @@ public partial class PlayerViewModel : ObservableObject
     /// 그대로 두면 목록에 이미 지워진 파일이 남는다.</summary>
     public void ReplacePath(string oldPath, string newPath)
     {
-        ReplaceInSavedPlaylists(oldPath, newPath);
-        var item = Playlist.FirstOrDefault(i => string.Equals(i.Path, oldPath, StringComparison.OrdinalIgnoreCase));
-        if (item is null)
+        if (!_items.TryGetValue(oldPath, out var item))
             return;
 
-        // 같은 dB로 두 번 조절하면 새 경로가 이미 목록에 있을 수 있다. 이때는 중복 대신 옛 항목만 뺀다.
-        var duplicate = Playlist.Any(i =>
-            !ReferenceEquals(i, item) && string.Equals(i.Path, newPath, StringComparison.OrdinalIgnoreCase));
-        if (duplicate)
+        // 같은 dB로 두 번 조절하면 새 경로가 이미 목록에 있을 수 있다. 이때는 옛 곡 자리에 그 곡을 두고 옛 곡은 뺀다.
+        if (_items.TryGetValue(newPath, out var existing) && !ReferenceEquals(existing, item))
         {
-            RemoveFromPlaylist(item, "볼륨 조절본으로 교체됨");
+            foreach (var tab in Tabs)
+            {
+                var index = tab.Items.IndexOf(item);
+                if (index < 0)
+                    continue;
+                if (tab.Items.Contains(existing))
+                    tab.Items.RemoveAt(index);
+                else
+                    tab.Items[index] = existing;
+            }
+
+            if (ReferenceEquals(item, _current))
+                StopCurrent();
+            _items.Remove(oldPath);
+            PersistAll();
+            Status = "볼륨 조절본으로 교체됨";
             return;
         }
 
-        item.Rename(newPath);
-        if (ReferenceEquals(item, _current))
-            CurrentName = item.Name;
-
-        SavePlaylist();
+        RenameItem(item, newPath);
+        PersistAll();
     }
 
     /// <summary>선택한 곡의 볼륨을 조절하러 볼륨 조절 화면으로 이동을 요청한다.</summary>
@@ -861,13 +1056,11 @@ public partial class PlayerViewModel : ObservableObject
     [RelayCommand]
     private void ClearPlaylist()
     {
-        _player.Stop();
-        IsPlaying = false;
-        _current = null;
-        CurrentName = "재생 중인 곡이 없습니다";
+        if (ReferenceEquals(Playlist, Queue) && _current is not null)
+            StopCurrent();
         Playlist.Clear();
-        SavePlaylist();
-        Status = "재생목록을 비웠습니다";
+        Persist(Playlist);
+        Status = ViewedPlaylist is null ? "전체 곡 목록을 비웠습니다" : $"'{ViewedPlaylist.Name}' 재생목록을 비웠습니다";
     }
 
     // 현재 곡 표시를 갱신한다(이전 곡의 강조 해제 + 새 곡 강조).
@@ -877,7 +1070,9 @@ public partial class PlayerViewModel : ObservableObject
             _current.IsCurrent = false;
         _current = item;
         _current.IsCurrent = true;
-        SelectedItem = item;
+        _queueTab.IsPlaying = true;
+        if (Playlist.Contains(item))
+            SelectedItem = item;
         CurrentName = item.Name;
     }
 
@@ -921,17 +1116,18 @@ public partial class PlayerViewModel : ObservableObject
         if (targets.Count == 0)
             return;
 
+        // 그 재생목록을 재생 중이어도 목록에 곧바로 붙어 재생이 끊기지 않고 차례가 오면 나온다.
+        var items = TabOf(playlist).Items;
         var added = 0;
         foreach (var item in targets)
         {
-            if (playlist.Paths.Any(p => string.Equals(p, item.Path, StringComparison.OrdinalIgnoreCase)))
+            if (items.Contains(item))
                 continue;
-            playlist.Paths.Add(item.Path);
+            items.Add(item);
             added++;
         }
-        playlist.NotifyCountChanged();
 
-        SavedPlaylistStore.Save(SavedPlaylists);
+        Persist(items);
         Status = added > 0
             ? $"'{playlist.Name}'에 {added}곡 추가함 · 총 {playlist.Paths.Count}곡"
             : $"'{playlist.Name}'에 이미 있는 곡입니다";
@@ -955,49 +1151,25 @@ public partial class PlayerViewModel : ObservableObject
             Status = $"'{playlist.Name}' 재생목록을 만들었습니다 · 곡을 우클릭해 「재생목록에 추가」로 넣으세요";
     }
 
-    /// <summary>지금 목록 전체를 새 재생목록으로 저장한다.</summary>
-    public void SaveCurrentAsNewPlaylist()
-    {
-        if (Playlist.Count == 0)
-        {
-            Status = "저장할 곡이 없습니다";
-            return;
-        }
-
-        var playlist = CreateSavedPlaylist();
-        if (playlist is null)
-            return;
-        playlist.Paths.AddRange(Playlist.Select(i => i.Path));
-        playlist.NotifyCountChanged();
-        SavedPlaylistStore.Save(SavedPlaylists);
-        Status = $"'{playlist.Name}' 재생목록으로 {playlist.Paths.Count}곡 저장함";
-    }
-
-    /// <summary>저장한 재생목록으로 지금 목록을 바꾸고 첫 곡부터 재생한다. 없어진 파일은 건너뛴다.</summary>
+    /// <summary>재생목록 탭으로 가서 첫 곡부터 재생한다(재생목록 관리 창의 「열어서 재생」). 전체 곡 목록은 그대로 둔다.</summary>
     public void OpenSavedPlaylist(SavedPlaylist playlist)
     {
-        var paths = playlist.Paths.Where(File.Exists).ToList();
-        if (paths.Count == 0)
+        var tab = TabOf(playlist);
+        SelectedTab = tab;
+        if (tab.Items.Count == 0)
         {
             Status = playlist.Paths.Count == 0
-                ? $"'{playlist.Name}'은(는) 빈 재생목록입니다 · 곡을 우클릭해 「재생목록에 추가」로 넣으세요"
+                ? $"'{playlist.Name}'은(는) 빈 재생목록입니다 · 전체 곡에서 곡을 우클릭해 「재생목록에 추가」로 넣으세요"
                 : $"'{playlist.Name}'에 재생할 수 있는 곡이 없습니다(파일이 모두 없어짐)";
             return;
         }
 
-        _player.Stop();
-        IsPlaying = false;
-        _current = null;
-        CurrentName = "재생 중인 곡이 없습니다";
-        Playlist.Clear();
-        foreach (var path in paths)
-            TryAdd(path);
-        SavePlaylist();
-
-        PlayItem(Playlist.FirstOrDefault());
-        var missing = playlist.Paths.Count - paths.Count;
-        Status = $"'{playlist.Name}' 재생목록 {Playlist.Count}곡" + (missing > 0 ? $" · 없어진 파일 {missing}개는 뺌" : "");
+        PlayItem(tab.Items[0]);
+        Status = $"'{playlist.Name}' 재생목록 {tab.Items.Count}곡";
     }
+
+    /// <summary>재생목록 탭으로 바꿔 보기만 한다. 재생은 끊지 않는다.</summary>
+    public void ShowSavedPlaylist(SavedPlaylist playlist) => SelectedTab = TabOf(playlist);
 
     public void RenameSavedPlaylist(SavedPlaylist playlist)
     {
@@ -1021,7 +1193,11 @@ public partial class PlayerViewModel : ObservableObject
         if (!confirmed)
             return;
 
+        var tab = TabOf(playlist);
         SavedPlaylists.Remove(playlist);
+        Tabs.Remove(tab);
+        if (ReferenceEquals(SelectedTab, tab))
+            SelectedTab = _libraryTab;
         SavedPlaylistStore.Save(SavedPlaylists);
         Status = $"'{playlist.Name}' 재생목록을 삭제했습니다";
     }
@@ -1040,45 +1216,9 @@ public partial class PlayerViewModel : ObservableObject
             return null;
 
         var playlist = new SavedPlaylist { Name = name };
-        SavedPlaylists.Add(playlist);
+        AddSavedPlaylistTab(playlist);
         SavedPlaylistStore.Save(SavedPlaylists);
         return playlist;
-    }
-
-    private void ReplaceInSavedPlaylists(string oldPath, string newPath)
-    {
-        var changed = false;
-        foreach (var playlist in SavedPlaylists)
-        {
-            for (var i = 0; i < playlist.Paths.Count; i++)
-            {
-                if (string.Equals(playlist.Paths[i], oldPath, StringComparison.OrdinalIgnoreCase))
-                {
-                    playlist.Paths[i] = newPath;
-                    changed = true;
-                }
-            }
-        }
-
-        if (changed)
-            SavedPlaylistStore.Save(SavedPlaylists);
-    }
-
-    private void RemoveFromSavedPlaylists(IEnumerable<string> paths)
-    {
-        var gone = paths.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var changed = false;
-        foreach (var playlist in SavedPlaylists)
-        {
-            if (playlist.Paths.RemoveAll(gone.Contains) > 0)
-            {
-                playlist.NotifyCountChanged();
-                changed = true;
-            }
-        }
-
-        if (changed)
-            SavedPlaylistStore.Save(SavedPlaylists);
     }
 
     private void LoadPlaylist()
@@ -1093,14 +1233,13 @@ public partial class PlayerViewModel : ObservableObject
                 var path = line.Trim();
                 if (path.Length == 0 || !File.Exists(path))
                     continue;
-                if (Playlist.Any(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase)))
-                    continue;
-
-                Playlist.Add(new PlaylistItem(path));
+                var item = GetItem(path);
+                if (!Library.Contains(item))
+                    Library.Add(item);
             }
 
-            if (Playlist.Count > 0)
-                Status = $"이전 재생목록 {Playlist.Count}곡을 불러왔습니다";
+            if (Library.Count > 0)
+                Status = $"전체 곡 {Library.Count}곡을 불러왔습니다";
         }
         catch
         {
@@ -1113,7 +1252,7 @@ public partial class PlayerViewModel : ObservableObject
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(PlaylistPath)!);
-            File.WriteAllLines(PlaylistPath, Playlist.Select(i => i.Path));
+            File.WriteAllLines(PlaylistPath, Library.Select(i => i.Path));
         }
         catch
         {

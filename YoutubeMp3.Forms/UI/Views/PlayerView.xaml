@@ -309,176 +309,254 @@
                 Value="{Binding PositionSeconds, Mode=TwoWay}" />
         </DockPanel>
 
-        <!--  재생목록  -->
-        <ListBox
-            x:Name="PlaylistBox"
-            Grid.Row="1"
-            Grid.Column="1"
-            AllowDrop="True"
-            Background="#2D2D2D"
-            BorderBrush="#3C3C3C"
-            BorderThickness="1"
-            ItemsSource="{Binding Playlist}"
-            KeyDown="OnListKeyDown"
-            MouseDoubleClick="OnItemDoubleClick"
-            PreviewMouseLeftButtonDown="OnListPreviewMouseLeftButtonDown"
-            PreviewMouseMove="OnListPreviewMouseMove"
-            PreviewMouseRightButtonDown="OnListPreviewMouseRightButtonDown"
-            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-            SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
-            SelectionChanged="OnListSelectionChanged"
-            SelectionMode="Extended">
-            <!--  Ctrl/Shift+클릭으로 여러 곡을 골라 제거·파일 삭제를 한 번에 할 수 있다(Delete 키 = 재생목록에서 제거)  -->
-            <!--  우클릭한 곡을 대상으로 메뉴를 실행한다(코드비하인드에서 먼저 선택 처리)  -->
-            <ListBox.ContextMenu>
-                <ContextMenu Opened="OnListContextMenuOpened">
-                    <!--  하위 항목(저장한 재생목록들 + 새 재생목록)은 메뉴를 열 때 코드비하인드에서 채운다  -->
-                    <MenuItem x:Name="AddToPlaylistMenu" Header="재생목록에 추가" />
-                    <Separator />
-                    <MenuItem Command="{Binding PlacementTarget.DataContext.AdjustSelectedVolumeCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="볼륨 조정" />
-                    <MenuItem Command="{Binding PlacementTarget.DataContext.EditSelectedFileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="편집(구간 잘라내기)" />
-                    <MenuItem Command="{Binding PlacementTarget.DataContext.RenameSelectedFileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="파일명 변경" />
-                    <MenuItem Command="{Binding PlacementTarget.DataContext.SendSelectedToPhoneCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="휴대폰 전송" />
-                    <MenuItem Command="{Binding PlacementTarget.DataContext.OpenSelectedFileLocationCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="파일 위치 열기" />
-                    <MenuItem Command="{Binding PlacementTarget.DataContext.RemoveSelectedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="재생목록에서 제거" InputGestureText="Delete" />
-                    <Separator />
-                    <!--  반복 모드: 목록에서 바로 고를 수 있게. 현재 모드에 체크 표시  -->
-                    <MenuItem Header="반복 모드">
-                        <MenuItem
-                            Command="{Binding PlacementTarget.DataContext.SetRepeatModeCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                            CommandParameter="RepeatAll"
-                            Header="🔁 전체 반복"
-                            IsChecked="{Binding PlacementTarget.DataContext.IsRepeatAll, Mode=OneWay, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                        <MenuItem
-                            Command="{Binding PlacementTarget.DataContext.SetRepeatModeCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                            CommandParameter="StopAfterList"
-                            Header="➡ 재생 후 정지"
-                            IsChecked="{Binding PlacementTarget.DataContext.IsStopAfterList, Mode=OneWay, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                        <MenuItem
-                            Command="{Binding PlacementTarget.DataContext.SetRepeatModeCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                            CommandParameter="RepeatOne"
-                            Header="🔂 한 곡 반복"
-                            IsChecked="{Binding PlacementTarget.DataContext.IsRepeatOne, Mode=OneWay, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                        <MenuItem
-                            Command="{Binding PlacementTarget.DataContext.SetRepeatModeCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                            CommandParameter="Shuffle"
-                            Header="🔀 셔플"
-                            IsChecked="{Binding PlacementTarget.DataContext.IsShuffle, Mode=OneWay, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                    </MenuItem>
-                    <Separator />
-                    <MenuItem Command="{Binding PlacementTarget.DataContext.DeleteSelectedFileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="파일 삭제(디스크에서 삭제)" />
-                </ContextMenu>
-            </ListBox.ContextMenu>
-            <ListBox.ItemContainerStyle>
-                <Style TargetType="ListBoxItem">
-                    <Setter Property="Padding" Value="1,3,2,3" />
-                    <Setter Property="Background" Value="Transparent" />
-                    <Setter Property="BorderThickness" Value="0,0,0,1" />
-                    <Setter Property="BorderBrush" Value="#3C3C3C" />
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="ListBoxItem">
-                                <Border
-                                    Background="{TemplateBinding Background}"
-                                    BorderBrush="{TemplateBinding BorderBrush}"
-                                    BorderThickness="{TemplateBinding BorderThickness}">
-                                    <Grid ClipToBounds="True">
-                                        <!--  더블클릭(재생)한 지점에서 퍼지는 물결. 위치·크기는 코드비하인드에서 잡는다.
-                                              Canvas에 담아 두면 원의 위치·크기가 행 높이에 영향을 주지 않는다.  -->
-                                        <Canvas>
-                                            <Ellipse
-                                                x:Name="Ripple"
-                                                Width="20"
-                                                Height="20"
-                                                Fill="White"
-                                                IsHitTestVisible="False"
-                                                Opacity="0"
-                                                RenderTransformOrigin="0.5,0.5" />
-                                        </Canvas>
-                                        <ContentPresenter Margin="{TemplateBinding Padding}" />
-                                    </Grid>
-                                </Border>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
-                    <Style.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Background" Value="#3C3C3C" />
-                        </Trigger>
-                        <Trigger Property="IsSelected" Value="True">
-                            <Setter Property="Background" Value="#0078D4" />
-                        </Trigger>
-                    </Style.Triggers>
-                </Style>
-            </ListBox.ItemContainerStyle>
-            <ListBox.ItemTemplate>
-                <DataTemplate>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="11" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <!--  현재 재생 곡 표시(▶)  -->
-                        <TextBlock
-                            x:Name="Marker"
-                            Grid.Column="0"
-                            VerticalAlignment="Center"
-                            FontSize="11"
-                            Foreground="#4CC2FF"
-                            Text="▶"
-                            Visibility="Collapsed" />
-                        <TextBlock
-                            x:Name="Title"
-                            Grid.Column="1"
-                            FontSize="13"
-                            Foreground="White"
-                            Text="{Binding Name}"
-                            TextTrimming="CharacterEllipsis"
-                            ToolTip="{Binding Path}" />
-                        <!--  곡 길이: 제목이 길면 제목 쪽이 줄어들고 길이는 항상 오른쪽 끝에 보인다  -->
-                        <TextBlock
-                            x:Name="Duration"
-                            Grid.Column="2"
-                            Margin="8,0,4,0"
-                            VerticalAlignment="Center"
-                            FontSize="12"
-                            Foreground="#999999"
-                            Text="{Binding DurationText}" />
-                    </Grid>
-                    <DataTemplate.Triggers>
-                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                            <Setter TargetName="Marker" Property="Visibility" Value="Visible" />
-                            <Setter TargetName="Title" Property="Foreground" Value="#4CC2FF" />
-                            <Setter TargetName="Title" Property="FontWeight" Value="SemiBold" />
-                            <Setter TargetName="Duration" Property="Foreground" Value="#4CC2FF" />
-                        </DataTrigger>
-                    </DataTemplate.Triggers>
-                </DataTemplate>
-            </ListBox.ItemTemplate>
-        </ListBox>
+        <!--  목록: 위에 탭(전체 곡 · 저장한 재생목록들), 아래에 그 탭의 곡들.
+              탭을 바꿔도 재생은 끊기지 않고, 곡을 더블클릭한 탭의 목록에서 다음 곡이 이어진다(▶ 표시)  -->
+        <DockPanel Grid.Row="1" Grid.Column="1">
+            <ListBox
+                x:Name="ListTabsBox"
+                Margin="0,0,0,6"
+                Background="Transparent"
+                BorderThickness="0"
+                DockPanel.Dock="Top"
+                ItemsSource="{Binding Tabs}"
+                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                SelectedItem="{Binding SelectedTab, Mode=TwoWay}">
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel />
+                    </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Margin" Value="0,0,6,4" />
+                        <Setter Property="Cursor" Value="Hand" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border
+                                        x:Name="Chip"
+                                        Padding="12,4"
+                                        Background="#2D2D2D"
+                                        BorderBrush="#3C3C3C"
+                                        BorderThickness="1"
+                                        CornerRadius="12">
+                                        <ContentPresenter />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Chip" Property="Background" Value="#383838" />
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Chip" Property="Background" Value="#0E4A6E" />
+                                            <Setter TargetName="Chip" Property="BorderBrush" Value="#4CC2FF" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal" ToolTip="{Binding Title}">
+                            <TextBlock
+                                Margin="0,0,5,0"
+                                Foreground="#4CC2FF"
+                                Text="▶">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock
+                                MaxWidth="180"
+                                FontSize="12"
+                                Foreground="#E0E0E0"
+                                Text="{Binding Title}"
+                                TextTrimming="CharacterEllipsis" />
+                            <TextBlock
+                                Margin="6,0,0,0"
+                                FontSize="12"
+                                Foreground="#888888"
+                                Text="{Binding Items.Count}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <Grid>
+                <ListBox
+                    x:Name="PlaylistBox"
+                    AllowDrop="True"
+                    Background="#2D2D2D"
+                    BorderBrush="#3C3C3C"
+                    BorderThickness="1"
+                    ItemsSource="{Binding Playlist}"
+                    KeyDown="OnListKeyDown"
+                    MouseDoubleClick="OnItemDoubleClick"
+                    PreviewMouseLeftButtonDown="OnListPreviewMouseLeftButtonDown"
+                    PreviewMouseMove="OnListPreviewMouseMove"
+                    PreviewMouseRightButtonDown="OnListPreviewMouseRightButtonDown"
+                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                    SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
+                    SelectionChanged="OnListSelectionChanged"
+                    SelectionMode="Extended">
+                    <!--  Ctrl/Shift+클릭으로 여러 곡을 골라 제거·파일 삭제를 한 번에 할 수 있다(Delete 키 = 재생목록에서 제거)  -->
+                    <!--  우클릭한 곡을 대상으로 메뉴를 실행한다(코드비하인드에서 먼저 선택 처리)  -->
+                    <ListBox.ContextMenu>
+                        <ContextMenu Opened="OnListContextMenuOpened">
+                            <!--  하위 항목(저장한 재생목록들 + 새 재생목록)은 메뉴를 열 때 코드비하인드에서 채운다  -->
+                            <MenuItem x:Name="AddToPlaylistMenu" Header="재생목록에 추가" />
+                            <Separator />
+                            <MenuItem Command="{Binding PlacementTarget.DataContext.AdjustSelectedVolumeCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="볼륨 조정" />
+                            <MenuItem Command="{Binding PlacementTarget.DataContext.EditSelectedFileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="편집(구간 잘라내기)" />
+                            <MenuItem Command="{Binding PlacementTarget.DataContext.RenameSelectedFileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="파일명 변경" />
+                            <MenuItem Command="{Binding PlacementTarget.DataContext.SendSelectedToPhoneCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="휴대폰 전송" />
+                            <MenuItem Command="{Binding PlacementTarget.DataContext.OpenSelectedFileLocationCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="파일 위치 열기" />
+                            <MenuItem Command="{Binding PlacementTarget.DataContext.RemoveSelectedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="이 목록에서 빼기" InputGestureText="Delete" />
+                            <Separator />
+                            <!--  반복 모드: 목록에서 바로 고를 수 있게. 현재 모드에 체크 표시  -->
+                            <MenuItem Header="반복 모드">
+                                <MenuItem
+                                    Command="{Binding PlacementTarget.DataContext.SetRepeatModeCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                    CommandParameter="RepeatAll"
+                                    Header="🔁 전체 반복"
+                                    IsChecked="{Binding PlacementTarget.DataContext.IsRepeatAll, Mode=OneWay, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <MenuItem
+                                    Command="{Binding PlacementTarget.DataContext.SetRepeatModeCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                    CommandParameter="StopAfterList"
+                                    Header="➡ 재생 후 정지"
+                                    IsChecked="{Binding PlacementTarget.DataContext.IsStopAfterList, Mode=OneWay, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <MenuItem
+                                    Command="{Binding PlacementTarget.DataContext.SetRepeatModeCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                    CommandParameter="RepeatOne"
+                                    Header="🔂 한 곡 반복"
+                                    IsChecked="{Binding PlacementTarget.DataContext.IsRepeatOne, Mode=OneWay, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <MenuItem
+                                    Command="{Binding PlacementTarget.DataContext.SetRepeatModeCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                    CommandParameter="Shuffle"
+                                    Header="🔀 셔플"
+                                    IsChecked="{Binding PlacementTarget.DataContext.IsShuffle, Mode=OneWay, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                            </MenuItem>
+                            <Separator />
+                            <MenuItem Command="{Binding PlacementTarget.DataContext.DeleteSelectedFileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="파일 삭제(디스크에서 삭제)" />
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Padding" Value="1,3,2,3" />
+                            <Setter Property="Background" Value="Transparent" />
+                            <Setter Property="BorderThickness" Value="0,0,0,1" />
+                            <Setter Property="BorderBrush" Value="#3C3C3C" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border
+                                            Background="{TemplateBinding Background}"
+                                            BorderBrush="{TemplateBinding BorderBrush}"
+                                            BorderThickness="{TemplateBinding BorderThickness}">
+                                            <Grid ClipToBounds="True">
+                                                <!--  더블클릭(재생)한 지점에서 퍼지는 물결. 위치·크기는 코드비하인드에서 잡는다.
+                                                      Canvas에 담아 두면 원의 위치·크기가 행 높이에 영향을 주지 않는다.  -->
+                                                <Canvas>
+                                                    <Ellipse
+                                                        x:Name="Ripple"
+                                                        Width="20"
+                                                        Height="20"
+                                                        Fill="White"
+                                                        IsHitTestVisible="False"
+                                                        Opacity="0"
+                                                        RenderTransformOrigin="0.5,0.5" />
+                                                </Canvas>
+                                                <ContentPresenter Margin="{TemplateBinding Padding}" />
+                                            </Grid>
+                                        </Border>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                            <Style.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Background" Value="#3C3C3C" />
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter Property="Background" Value="#0078D4" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="11" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <!--  현재 재생 곡 표시(▶)  -->
+                                <TextBlock
+                                    x:Name="Marker"
+                                    Grid.Column="0"
+                                    VerticalAlignment="Center"
+                                    FontSize="11"
+                                    Foreground="#4CC2FF"
+                                    Text="▶"
+                                    Visibility="Collapsed" />
+                                <TextBlock
+                                    x:Name="Title"
+                                    Grid.Column="1"
+                                    FontSize="13"
+                                    Foreground="White"
+                                    Text="{Binding Name}"
+                                    TextTrimming="CharacterEllipsis"
+                                    ToolTip="{Binding Path}" />
+                                <!--  곡 길이: 제목이 길면 제목 쪽이 줄어들고 길이는 항상 오른쪽 끝에 보인다  -->
+                                <TextBlock
+                                    x:Name="Duration"
+                                    Grid.Column="2"
+                                    Margin="8,0,4,0"
+                                    VerticalAlignment="Center"
+                                    FontSize="12"
+                                    Foreground="#999999"
+                                    Text="{Binding DurationText}" />
+                            </Grid>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                    <Setter TargetName="Marker" Property="Visibility" Value="Visible" />
+                                    <Setter TargetName="Title" Property="Foreground" Value="#4CC2FF" />
+                                    <Setter TargetName="Title" Property="FontWeight" Value="SemiBold" />
+                                    <Setter TargetName="Duration" Property="Foreground" Value="#4CC2FF" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
 
-        <!--  비어 있을 때 안내(드롭 유도)  -->
-        <TextBlock
-            Grid.Row="1"
-            Grid.Column="1"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Center"
-            FontSize="13"
-            Foreground="#888888"
-            IsHitTestVisible="False"
-            Text="오디오 파일을 여기로 드래그해 재생목록에 추가하세요">
-            <TextBlock.Style>
-                <Style TargetType="TextBlock">
-                    <Setter Property="Visibility" Value="Collapsed" />
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding HasItems, ElementName=PlaylistBox}" Value="False">
-                            <Setter Property="Visibility" Value="Visible" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </TextBlock.Style>
-        </TextBlock>
+                <!--  비어 있을 때 안내(드롭 유도)  -->
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    FontSize="13"
+                    Foreground="#888888"
+                    IsHitTestVisible="False"
+                    Text="오디오 파일을 여기로 드래그해 추가하세요">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasItems, ElementName=PlaylistBox}" Value="False">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
+        </DockPanel>
 
         <!--  재생·정지·이전·다음·반복은 모두 곡 제목 줄로 올렸다  -->
         <Grid
@@ -515,16 +593,18 @@
                 </TextBlock>
             </StackPanel>
             <!--  클립보드에 유튜브 주소가 있을 때만: 붙여넣고 곧바로 추출(끝나면 재생목록에 추가되어 재생된다)  -->
-            <!--  저장한 재생목록 열기·이름 바꾸기·삭제, 지금 목록을 새 재생목록으로 저장(메뉴는 코드비하인드에서 만든다)  -->
+            <!--  저장한 재생목록 열기·이름 바꾸기·삭제, 새 재생목록 만들기(메뉴는 코드비하인드에서 만든다)  -->
             <Button
                 Grid.Column="1"
+                Width="36"
                 Margin="8,0,0,0"
-                Padding="12,0"
+                Padding="0"
                 VerticalAlignment="Center"
                 Click="OnSavedPlaylistsClick"
-                Content="📂 재생목록"
+                Content="📂"
+                FontSize="15"
                 Style="{StaticResource SecondaryButtonStyle}"
-                ToolTip="저장한 재생목록을 열거나 지금 목록을 새 재생목록으로 저장합니다" />
+                ToolTip="재생목록 — 저장한 재생목록을 열거나 새 재생목록을 만듭니다" />
             <Button
                 Grid.Column="2"
                 Width="130"

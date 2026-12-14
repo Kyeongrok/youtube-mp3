@@ -169,28 +169,103 @@
         </Setter>
     </Style>
 
+    <!--
+        메뉴 항목: 왼쪽 체크(✓) · 이름 · 단축키 · 하위 메뉴 화살표(›).
+        하위 항목이 있으면(반복 모드 · 재생목록에 추가) 마우스를 올렸을 때 오른쪽에 PART_Popup 으로 펼친다.
+    -->
     <Style TargetType="MenuItem">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="White" />
         <Setter Property="FontSize" Value="13" />
-        <Setter Property="Padding" Value="14,7" />
+        <Setter Property="Padding" Value="6,7,14,7" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="MenuItem">
-                    <Border x:Name="Bd" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}">
-                        <ContentPresenter
-                            VerticalAlignment="Center"
-                            ContentSource="Header"
-                            RecognizesAccessKey="True" />
-                    </Border>
+                    <Grid>
+                        <Border x:Name="Bd" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="18" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    x:Name="Check"
+                                    Grid.Column="0"
+                                    VerticalAlignment="Center"
+                                    Foreground="#4CC2FF"
+                                    Text="✓"
+                                    Visibility="Collapsed" />
+                                <ContentPresenter
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    ContentSource="Header"
+                                    RecognizesAccessKey="True" />
+                                <TextBlock
+                                    x:Name="Gesture"
+                                    Grid.Column="2"
+                                    Margin="24,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Foreground="#999999"
+                                    Text="{TemplateBinding InputGestureText}" />
+                                <TextBlock
+                                    x:Name="Arrow"
+                                    Grid.Column="3"
+                                    Margin="16,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Text="›"
+                                    Visibility="Collapsed" />
+                            </Grid>
+                        </Border>
+                        <Popup
+                            x:Name="PART_Popup"
+                            AllowsTransparency="True"
+                            Focusable="False"
+                            HorizontalOffset="-2"
+                            IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                            Placement="Right"
+                            PopupAnimation="None"
+                            VerticalOffset="-5">
+                            <Border
+                                MinWidth="160"
+                                Padding="0,4"
+                                Background="#2D2D2D"
+                                BorderBrush="#3C3C3C"
+                                BorderThickness="1">
+                                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                            </Border>
+                        </Popup>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsHighlighted" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="#3C3C3C" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="Role" Value="SubmenuHeader">
+                            <Setter TargetName="Arrow" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="Role" Value="TopLevelHeader">
+                            <Setter TargetName="Arrow" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Foreground" Value="#777777" />
                         </Trigger>
                     </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--  메뉴 안 구분선: 기본 테마의 밝은 선 대신 어두운 가는 선  -->
+    <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
+        <Setter Property="Margin" Value="0,4" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Separator">
+                    <Border Height="1" Background="#3C3C3C" />
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

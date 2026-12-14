@@ -1,0 +1,165 @@
+﻿<Window
+    x:Class="YoutubeMp3.Forms.UI.Views.PlaylistManagerDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:YoutubeMp3.Forms.UI.Views"
+    Title="재생목록 관리"
+    Width="460"
+    Height="400"
+    MinWidth="360"
+    MinHeight="260"
+    Background="#1E1E1E"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner"
+    WindowStyle="SingleBorderWindow">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/YoutubeMp3.Forms;component/Themes/SharedStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <!--  저장한 재생목록. 더블클릭하면 열어서 재생한다(F2 이름 바꾸기 · Delete 삭제)  -->
+        <ListBox
+            x:Name="PlaylistList"
+            Grid.Row="0"
+            Grid.Column="0"
+            Background="#2D2D2D"
+            BorderBrush="#3C3C3C"
+            BorderThickness="1"
+            ItemsSource="{Binding SavedPlaylists}"
+            KeyDown="OnListKeyDown"
+            MouseDoubleClick="OnListDoubleClick"
+            ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="Padding" Value="8,6" />
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <Border Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}">
+                                    <ContentPresenter />
+                                </Border>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                    <Style.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Background" Value="#3C3C3C" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter Property="Background" Value="#0078D4" />
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            FontSize="13"
+                            Foreground="White"
+                            Text="{Binding Name}"
+                            TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            Grid.Column="1"
+                            Margin="8,0,0,0"
+                            FontSize="12"
+                            Foreground="#999999"
+                            Text="{Binding Count, StringFormat={}{0}곡}" />
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <!--  비어 있을 때 안내  -->
+        <TextBlock
+            Grid.Row="0"
+            Grid.Column="0"
+            Margin="16"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            FontSize="13"
+            Foreground="#888888"
+            IsHitTestVisible="False"
+            Text="저장한 재생목록이 없습니다.&#x0a;「새로 만들기」로 만들어 보세요."
+            TextAlignment="Center">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding HasItems, ElementName=PlaylistList}" Value="False">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+
+        <StackPanel
+            Grid.Row="0"
+            Grid.Column="1"
+            Margin="12,0,0,0">
+            <Button
+                Width="110"
+                Height="32"
+                Click="OnCreateClick"
+                Content="+ 새로 만들기"
+                Style="{StaticResource AccentButtonStyle}" />
+            <Button
+                x:Name="OpenButton"
+                Width="110"
+                Height="32"
+                Margin="0,16,0,0"
+                Click="OnOpenClick"
+                Content="▶ 열어서 재생"
+                IsEnabled="{Binding SelectedItem, ElementName=PlaylistList, Converter={x:Static local:PlaylistManagerDialog.NotNull}}"
+                Style="{StaticResource SecondaryButtonStyle}"
+                ToolTip="플레이어 목록을 이 재생목록으로 바꾸고 첫 곡부터 재생합니다" />
+            <Button
+                Width="110"
+                Height="32"
+                Margin="0,8,0,0"
+                Click="OnRenameClick"
+                Content="이름 바꾸기"
+                IsEnabled="{Binding SelectedItem, ElementName=PlaylistList, Converter={x:Static local:PlaylistManagerDialog.NotNull}}"
+                Style="{StaticResource SecondaryButtonStyle}" />
+            <Button
+                Width="110"
+                Height="32"
+                Margin="0,8,0,0"
+                Click="OnDeleteClick"
+                Content="삭제"
+                IsEnabled="{Binding SelectedItem, ElementName=PlaylistList, Converter={x:Static local:PlaylistManagerDialog.NotNull}}"
+                Style="{StaticResource SecondaryButtonStyle}"
+                ToolTip="재생목록만 지웁니다. 곡 파일은 지우지 않습니다" />
+        </StackPanel>
+
+        <Button
+            Grid.Row="1"
+            Grid.Column="1"
+            Width="110"
+            Height="32"
+            Margin="12,12,0,0"
+            Click="OnCloseClick"
+            Content="닫기"
+            IsCancel="True"
+            Style="{StaticResource SecondaryButtonStyle}" />
+    </Grid>
+</Window>

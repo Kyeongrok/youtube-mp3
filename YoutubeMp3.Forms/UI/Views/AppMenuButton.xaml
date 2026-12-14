@@ -32,6 +32,8 @@
                 <MenuItem Command="{Binding ShowVolumeCommand}" Header="데시벨 조정" />
                 <!--  같은 Wi-Fi의 휴대폰으로 mp3를 QR 코드로 전송  -->
                 <MenuItem Command="{Binding ShowFileTransferCommand}" Header="📱 폰으로 전송" />
+                <!--  저장한 재생목록 보기 · 새로 만들기 · 이름 바꾸기 · 삭제  -->
+                <MenuItem Command="{Binding ShowPlaylistManagerCommand}" Header="📂 재생목록 관리" />
                 <Separator />
                 <MenuItem Command="{Binding OpenSettingsCommand}" Header="설정" />
             </ContextMenu>

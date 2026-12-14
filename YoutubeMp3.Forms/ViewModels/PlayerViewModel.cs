@@ -929,6 +929,7 @@ public partial class PlayerViewModel : ObservableObject
             playlist.Paths.Add(item.Path);
             added++;
         }
+        playlist.NotifyCountChanged();
 
         SavedPlaylistStore.Save(SavedPlaylists);
         Status = added > 0
@@ -946,6 +947,14 @@ public partial class PlayerViewModel : ObservableObject
             AddSelectionToSavedPlaylist(playlist);
     }
 
+    /// <summary>빈 재생목록을 만든다. 곡은 나중에 곡 우클릭 「재생목록에 추가」로 넣는다.</summary>
+    public void CreateEmptyPlaylist()
+    {
+        var playlist = CreateSavedPlaylist();
+        if (playlist is not null)
+            Status = $"'{playlist.Name}' 재생목록을 만들었습니다 · 곡을 우클릭해 「재생목록에 추가」로 넣으세요";
+    }
+
     /// <summary>지금 목록 전체를 새 재생목록으로 저장한다.</summary>
     public void SaveCurrentAsNewPlaylist()
     {
@@ -959,6 +968,7 @@ public partial class PlayerViewModel : ObservableObject
         if (playlist is null)
             return;
         playlist.Paths.AddRange(Playlist.Select(i => i.Path));
+        playlist.NotifyCountChanged();
         SavedPlaylistStore.Save(SavedPlaylists);
         Status = $"'{playlist.Name}' 재생목록으로 {playlist.Paths.Count}곡 저장함";
     }
@@ -969,7 +979,9 @@ public partial class PlayerViewModel : ObservableObject
         var paths = playlist.Paths.Where(File.Exists).ToList();
         if (paths.Count == 0)
         {
-            Status = $"'{playlist.Name}'에 재생할 수 있는 곡이 없습니다";
+            Status = playlist.Paths.Count == 0
+                ? $"'{playlist.Name}'은(는) 빈 재생목록입니다 · 곡을 우클릭해 「재생목록에 추가」로 넣으세요"
+                : $"'{playlist.Name}'에 재생할 수 있는 곡이 없습니다(파일이 모두 없어짐)";
             return;
         }
 
@@ -989,11 +1001,10 @@ public partial class PlayerViewModel : ObservableObject
 
     public void RenameSavedPlaylist(SavedPlaylist playlist)
     {
-        var name = RenameDialog.PromptForName(Application.Current.MainWindow, playlist.Name, "재생목록 이름 바꾸기", "새 이름을 입력하세요");
+        var name = RenameDialog.PromptForName(ActiveWindow, playlist.Name, "재생목록 이름 바꾸기", "새 이름을 입력하세요");
         if (name is null || name == playlist.Name)
             return;
 
-        // 메뉴는 열 때마다 새로 만들어지므로 이름만 바꿔 저장하면 된다.
         playlist.Name = name;
         SavedPlaylistStore.Save(SavedPlaylists);
         Status = $"재생목록 이름을 '{name}'(으)로 바꿨습니다";
@@ -1002,6 +1013,7 @@ public partial class PlayerViewModel : ObservableObject
     public void DeleteSavedPlaylist(SavedPlaylist playlist)
     {
         var confirmed = MessageBox.Show(
+            ActiveWindow,
             $"'{playlist.Name}' 재생목록을 삭제할까요?\n곡 파일은 지워지지 않습니다.",
             "재생목록 삭제",
             MessageBoxButton.YesNo,
@@ -1014,9 +1026,16 @@ public partial class PlayerViewModel : ObservableObject
         Status = $"'{playlist.Name}' 재생목록을 삭제했습니다";
     }
 
+    /// <summary>이름 입력·확인 창을 띄울 주인 창. 재생목록 관리 창에서 불렀으면 그 창 위에 뜬다.</summary>
+    private static Window ActiveWindow =>
+        Application.Current.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? Application.Current.MainWindow;
+
+    /// <summary>빈 재생목록을 만들어 돌려준다(관리 창의 「새로 만들기」). 취소하면 null.</summary>
+    public SavedPlaylist? CreatePlaylist() => CreateSavedPlaylist();
+
     private SavedPlaylist? CreateSavedPlaylist()
     {
-        var name = RenameDialog.PromptForName(Application.Current.MainWindow, $"재생목록 {SavedPlaylists.Count + 1}", "새 재생목록", "재생목록 이름을 입력하세요");
+        var name = RenameDialog.PromptForName(ActiveWindow, $"재생목록 {SavedPlaylists.Count + 1}", "새 재생목록", "재생목록 이름을 입력하세요");
         if (name is null)
             return null;
 
@@ -1050,7 +1069,13 @@ public partial class PlayerViewModel : ObservableObject
         var gone = paths.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var changed = false;
         foreach (var playlist in SavedPlaylists)
-            changed |= playlist.Paths.RemoveAll(gone.Contains) > 0;
+        {
+            if (playlist.Paths.RemoveAll(gone.Contains) > 0)
+            {
+                playlist.NotifyCountChanged();
+                changed = true;
+            }
+        }
 
         if (changed)
             SavedPlaylistStore.Save(SavedPlaylists);

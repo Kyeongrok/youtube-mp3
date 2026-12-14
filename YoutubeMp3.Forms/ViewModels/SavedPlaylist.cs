@@ -1,15 +1,25 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using CommunityToolkit.Mvvm.ComponentModel;
 using NAudio.Wave;
 
 namespace YoutubeMp3.Forms.ViewModels;
 
-/// <summary>이름을 붙여 저장해 두는 재생목록. 곡은 파일 경로로 기억한다.</summary>
-public class SavedPlaylist
+/// <summary>이름을 붙여 저장해 두는 재생목록. 곡은 파일 경로로 기억한다.
+/// 재생목록 관리 창에 이름·곡 수가 바로 반영되도록 변경을 알린다.</summary>
+public partial class SavedPlaylist : ObservableObject
 {
-    public string Name { get; set; } = "";
+    [ObservableProperty]
+    private string _name = "";
 
     public List<string> Paths { get; set; } = new();
+
+    /// <summary>관리 창에 보이는 곡 수. Paths를 바꾼 뒤 NotifyCountChanged로 갱신한다.</summary>
+    [JsonIgnore]
+    public int Count => Paths.Count;
+
+    public void NotifyCountChanged() => OnPropertyChanged(nameof(Count));
 }
 
 /// <summary>저장한 재생목록들을 %AppData%\YoutubeMp3\playlists.json 에 읽고 쓴다.</summary>

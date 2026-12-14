@@ -92,6 +92,8 @@ public partial class PlayerView : UserControl
             return;
 
         var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Top };
+        // 코드로 만든 메뉴는 이 화면의 리소스를 물려받지 않으므로 다크 메뉴 스타일을 직접 붙인다.
+        menu.Resources.MergedDictionaries.Add(Resources);
         if (viewModel.SavedPlaylists.Count == 0)
         {
             menu.Items.Add(new MenuItem { Header = "저장한 재생목록이 없습니다", IsEnabled = false });
@@ -107,6 +109,7 @@ public partial class PlayerView : UserControl
         }
 
         menu.Items.Add(new Separator());
+        menu.Items.Add(CreateMenuItem("+ 새 재생목록", viewModel.CreateEmptyPlaylist));
         var save = CreateMenuItem("+ 지금 목록을 새 재생목록으로 저장", viewModel.SaveCurrentAsNewPlaylist);
         save.IsEnabled = viewModel.Playlist.Count > 0;
         menu.Items.Add(save);

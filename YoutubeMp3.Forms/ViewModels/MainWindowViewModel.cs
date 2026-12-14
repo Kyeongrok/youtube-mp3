@@ -158,6 +158,14 @@ public partial class MainWindowViewModel : ObservableObject
     public event Action? SettingsChanged;
 
     /// <summary>타이틀바 맨 왼쪽 햄버거(☰) 버튼 - 설정 창을 연다.</summary>
+    /// <summary>햄버거 메뉴 「재생목록 관리」: 저장한 재생목록을 보고 만들기·열기·이름 바꾸기·삭제를 한다.</summary>
+    [RelayCommand]
+    private void ShowPlaylistManager()
+    {
+        if (PlaylistManagerDialog.Show(Application.Current?.MainWindow, _playerViewModel))
+            ShowPlayer();
+    }
+
     [RelayCommand]
     private void OpenSettings()
     {

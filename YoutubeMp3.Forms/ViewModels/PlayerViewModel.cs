@@ -63,6 +63,9 @@ public partial class PlaylistItem : ObservableObject
     [ObservableProperty]
     private string _name;
 
+    /// <summary>전체 곡에 들어온 때. 「최근 추가된 곡」을 이 순서로 보여 준다.</summary>
+    public DateTime AddedAt { get; set; }
+
     // 지금 재생 중인 곡이면 true. 리스트에서 ▶·강조 색으로 구분하는 데 바인딩된다.
     [ObservableProperty]
     private bool _isCurrent;
@@ -79,10 +82,11 @@ public partial class PlaylistItem : ObservableObject
 /// 탭을 바꿔도 보는 목록만 바뀌고, 재생은 곡을 재생한 탭의 목록에서 계속 이어진다.</summary>
 public partial class ListTab : ObservableObject
 {
-    public ListTab(SavedPlaylist? playlist, ObservableCollection<PlaylistItem> items)
+    public ListTab(SavedPlaylist? playlist, ObservableCollection<PlaylistItem> items, string? title = null)
     {
         Playlist = playlist;
         Items = items;
+        _title = title;
         if (playlist is not null)
         {
             playlist.PropertyChanged += (_, e) =>
@@ -93,13 +97,22 @@ public partial class ListTab : ObservableObject
         }
     }
 
-    /// <summary>null이면 「전체 곡」 탭.</summary>
+    private readonly string? _title;
+
+    /// <summary>null이면 「전체 곡」 또는 「최근 추가된 곡」(목록 위 드롭다운으로 고른다).</summary>
     public SavedPlaylist? Playlist { get; }
 
     /// <summary>탭에 보이는 곡들. 곡 객체는 모든 탭이 같은 것을 써서 재생 중 표시·길이가 함께 보인다.</summary>
     public ObservableCollection<PlaylistItem> Items { get; }
 
-    public string Title => Playlist?.Name ?? "전체 곡";
+    public string Title => Playlist?.Name ?? _title ?? "전체 곡";
+
+    /// <summary>「전체 곡」인지. 드롭다운 메뉴에서 이 줄에만 곡 수를 보인다.</summary>
+    public bool IsLibrary => Playlist is null && _title is null;
+
+    /// <summary>드롭다운에서 지금 고른 보기(전체 곡 / 최근 추가된 곡)면 true. 메뉴에 ✓로 표시한다.</summary>
+    [ObservableProperty]
+    private bool _isViewChosen;
 
     /// <summary>지금 재생 중인 곡이 이 탭의 목록에서 나왔는지. 탭에 ▶로 표시한다.</summary>
     [ObservableProperty]
@@ -125,6 +138,17 @@ public partial class PlayerViewModel : ObservableObject
     private static readonly string RepeatModePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "YoutubeMp3", "repeatmode.txt");
+
+    // 곡을 전체 곡에 넣은 때: %AppData%\YoutubeMp3\added.txt (한 줄에 "ticks\t경로"). 「최근 추가된 곡」 순서에 쓴다.
+    private static readonly string AddedTimesPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "YoutubeMp3", "added.txt");
+
+    // 「최근 추가된 곡」에 보이는 곡 수(휴대폰 앱과 같다).
+    private const int RecentLimit = 50;
+
+    // added.txt에서 읽은 넣은 때. 곡 객체를 만들 때 쓴다.
+    private readonly Dictionary<string, DateTime> _addedTimes = new(StringComparer.OrdinalIgnoreCase);
 
     // 재생 음량 저장 위치: 다음 실행 때도 마지막 음량(0~100)으로 시작한다.
     private static readonly string PlaybackVolumePath = Path.Combine(
@@ -173,22 +197,30 @@ public partial class PlayerViewModel : ObservableObject
         _timer.Tick += OnTick;
         _timer.Start();
 
-        _libraryTab = new ListTab(null, Library);
+        _libraryTab = new ListTab(null, Library) { IsViewChosen = true };
+        _recentTab = new ListTab(null, new ObservableCollection<PlaylistItem>(), "최근 추가된 곡");
+        LibraryViews = new[] { _libraryTab, _recentTab };
+        _libraryView = _libraryTab;
         Tabs.Add(_libraryTab);
+        Tabs.Add(_recentTab);
+        LoadAddedTimes();
         LoadPlaylist();
         foreach (var saved in SavedPlaylistStore.Load())
             AddSavedPlaylistTab(saved);
         // 예전에는 재생목록을 열면 전체 목록이 그 재생목록으로 바뀌어 곡들이 빠졌다. 재생목록에 든 곡은 전체 곡에도 넣어 되살린다.
         var restored = 0;
-        foreach (var tab in Tabs.Skip(1))
+        foreach (var tab in SavedTabs)
             foreach (var item in tab.Items)
                 if (!Library.Contains(item))
                 {
                     Library.Add(item);
                     restored++;
                 }
-        if (restored > 0)
+        if (restored > 0 || Library.Any(i => !_addedTimes.ContainsKey(i.Path)))
             SavePlaylist();
+        _addedTimes.Clear();
+        RefreshRecent();
+        Library.CollectionChanged += (_, _) => RefreshRecent();
 
         _selectedTab = _libraryTab;
         _playlist = Library;
@@ -205,6 +237,52 @@ public partial class PlayerViewModel : ObservableObject
     public ObservableCollection<ListTab> Tabs { get; } = new();
 
     private readonly ListTab _libraryTab;
+
+    // 「최근 추가된 곡」: 전체 곡을 넣은 때 최신순으로 RecentLimit곡까지. 전체 곡이 바뀔 때마다 맞춘다.
+    private readonly ListTab _recentTab;
+
+    /// <summary>목록 위 드롭다운 메뉴의 보기들: 「전체 곡」, 「최근 추가된 곡」.</summary>
+    public IReadOnlyList<ListTab> LibraryViews { get; }
+
+    /// <summary>드롭다운 버튼에 보이는 보기. 재생목록 탭을 보고 있어도 마지막으로 고른 보기를 기억한다.</summary>
+    [ObservableProperty]
+    private ListTab _libraryView;
+
+    /// <summary>지금 드롭다운의 보기(전체 곡 / 최근 추가된 곡)를 보고 있는지. 아니면 재생목록 탭을 보고 있다.</summary>
+    public bool IsLibraryViewSelected => SelectedTab?.Playlist is null;
+
+    private bool IsRecentShown => ReferenceEquals(SelectedTab, _recentTab);
+
+    private IEnumerable<ListTab> SavedTabs => Tabs.Where(t => t.Playlist is not null);
+
+    /// <summary>드롭다운 메뉴에서 보기를 고른다.</summary>
+    [RelayCommand]
+    private void ShowLibraryView(ListTab? view)
+    {
+        if (view is not null)
+            SelectedTab = view;
+    }
+
+    // 전체 곡이 바뀌면 「최근 추가된 곡」을 다시 맞춘다. 다시 채우지 않고 옮기기·넣기·빼기만 해 선택이 유지된다.
+    private void RefreshRecent()
+    {
+        var wanted = Library.OrderByDescending(i => i.AddedAt).Take(RecentLimit).ToList();
+        var items = _recentTab.Items;
+        var keep = wanted.ToHashSet();
+        for (var i = items.Count - 1; i >= 0; i--)
+            if (!keep.Contains(items[i]))
+                items.RemoveAt(i);
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            if (i < items.Count && ReferenceEquals(items[i], wanted[i]))
+                continue;
+            var at = items.IndexOf(wanted[i]);
+            if (at >= 0)
+                items.Move(at, i);
+            else
+                items.Insert(i, wanted[i]);
+        }
+    }
 
     // 경로마다 곡 객체 하나. 전체 곡과 재생목록들이 같은 객체를 나눠 쓴다.
     private readonly Dictionary<string, PlaylistItem> _items = new(StringComparer.OrdinalIgnoreCase);
@@ -228,9 +306,18 @@ public partial class PlayerViewModel : ObservableObject
         // 보던 재생목록이 삭제되는 등 선택이 비면 전체 곡으로 돌아간다.
         if (value is null)
         {
-            SelectedTab = _libraryTab;
+            SelectedTab = LibraryView;
             return;
         }
+
+        if (value.Playlist is null)
+        {
+            LibraryView = value;
+            foreach (var view in LibraryViews)
+                view.IsViewChosen = ReferenceEquals(view, value);
+        }
+
+        OnPropertyChanged(nameof(IsLibraryViewSelected));
 
         Playlist = value.Items;
         if (_current is not null && Playlist.Contains(_current))
@@ -245,7 +332,7 @@ public partial class PlayerViewModel : ObservableObject
     {
         if (!_items.TryGetValue(path, out var item))
         {
-            item = new PlaylistItem(path);
+            item = new PlaylistItem(path) { AddedAt = _addedTimes.TryGetValue(path, out var added) ? added : CreationTime(path) };
             _items[path] = item;
         }
 
@@ -289,7 +376,7 @@ public partial class PlayerViewModel : ObservableObject
     private void PersistAll()
     {
         SavePlaylist();
-        foreach (var tab in Tabs.Skip(1))
+        foreach (var tab in SavedTabs)
         {
             tab.Playlist!.Paths = tab.Items.Select(i => i.Path).ToList();
             tab.Playlist.NotifyCountChanged();
@@ -449,9 +536,11 @@ public partial class PlayerViewModel : ObservableObject
             var files = Directory.Exists(path) ? SafeEnumerate(path) : new[] { path };
             foreach (var file in files)
             {
+                // 「최근 추가된 곡」을 보고 있으면 전체 곡에 넣는 것으로 충분하다(맨 위에 나타난다).
+                var showsLibrary = ViewedPlaylist is null;
                 var toLibrary = TryAdd(Library, file);
-                var toShown = !ReferenceEquals(Playlist, Library) && TryAdd(Playlist, file);
-                if (ReferenceEquals(Playlist, Library) ? toLibrary : toShown)
+                var toShown = !showsLibrary && TryAdd(Playlist, file);
+                if (showsLibrary ? toLibrary : toShown)
                     added++;
             }
         }
@@ -511,6 +600,10 @@ public partial class PlayerViewModel : ObservableObject
     /// <summary>드래그로 보고 있는 목록의 순서를 바꾼다. target이 null이면 맨 끝으로 이동한다.</summary>
     public void MoveItem(PlaylistItem source, PlaylistItem? target)
     {
+        // 「최근 추가된 곡」은 넣은 때 순서라 순서를 바꾸지 않는다.
+        if (IsRecentShown)
+            return;
+
         var oldIndex = Playlist.IndexOf(source);
         if (oldIndex < 0)
             return;
@@ -547,6 +640,8 @@ public partial class PlayerViewModel : ObservableObject
         if (list.Contains(item))
             return false;
 
+        if (ReferenceEquals(list, Library))
+            item.AddedAt = DateTime.Now;
         list.Add(item);
         return true;
     }
@@ -750,6 +845,15 @@ public partial class PlayerViewModel : ObservableObject
         var targets = SelectionTargets();
         if (targets.Count == 0)
             return;
+
+        // 「최근 추가된 곡」에서 빼면 전체 곡에서 뺀다(그 목록은 전체 곡에서 만들어진다).
+        if (IsRecentShown)
+        {
+            if (_current is not null && targets.Contains(_current) && ReferenceEquals(_queueTab, _recentTab))
+                StopCurrent();
+            RemoveFromList(Library, targets, targets.Count == 1 ? "전체 곡에서 뺌" : $"전체 곡에서 {targets.Count}곡 뺌");
+            return;
+        }
 
         var where = ViewedPlaylist is null ? "전체 곡" : $"'{ViewedPlaylist.Name}'";
         RemoveFromList(Playlist, targets, targets.Count == 1 ? $"{where}에서 뺌" : $"{where}에서 {targets.Count}곡 뺌");
@@ -1056,6 +1160,12 @@ public partial class PlayerViewModel : ObservableObject
     [RelayCommand]
     private void ClearPlaylist()
     {
+        if (IsRecentShown)
+        {
+            Status = "최근 추가된 곡은 비울 수 없습니다 · 전체 곡에서 비우세요";
+            return;
+        }
+
         if (ReferenceEquals(Playlist, Queue) && _current is not null)
             StopCurrent();
         Playlist.Clear();
@@ -1197,7 +1307,7 @@ public partial class PlayerViewModel : ObservableObject
         SavedPlaylists.Remove(playlist);
         Tabs.Remove(tab);
         if (ReferenceEquals(SelectedTab, tab))
-            SelectedTab = _libraryTab;
+            SelectedTab = LibraryView;
         SavedPlaylistStore.Save(SavedPlaylists);
         Status = $"'{playlist.Name}' 재생목록을 삭제했습니다";
     }
@@ -1253,10 +1363,44 @@ public partial class PlayerViewModel : ObservableObject
         {
             Directory.CreateDirectory(Path.GetDirectoryName(PlaylistPath)!);
             File.WriteAllLines(PlaylistPath, Library.Select(i => i.Path));
+            File.WriteAllLines(AddedTimesPath, Library.Select(i => $"{i.AddedAt.Ticks}\t{i.Path}"));
         }
         catch
         {
             // 저장 실패는 무시.
+        }
+    }
+
+    private void LoadAddedTimes()
+    {
+        try
+        {
+            if (!File.Exists(AddedTimesPath))
+                return;
+
+            foreach (var line in File.ReadAllLines(AddedTimesPath))
+            {
+                var tab = line.IndexOf('\t');
+                if (tab > 0 && long.TryParse(line[..tab], out var ticks))
+                    _addedTimes[line[(tab + 1)..]] = new DateTime(ticks);
+            }
+        }
+        catch
+        {
+            // 읽지 못하면 파일 만든 때로 대신한다.
+        }
+    }
+
+    // added.txt가 생기기 전부터 있던 곡은 파일을 만든 때(내려받은 때)를 넣은 때로 본다.
+    private static DateTime CreationTime(string path)
+    {
+        try
+        {
+            return File.GetCreationTime(path);
+        }
+        catch
+        {
+            return DateTime.MinValue;
         }
     }
 

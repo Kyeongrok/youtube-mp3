@@ -56,6 +56,9 @@ public partial class PlayerView : UserControl
         Dispatcher.BeginInvoke(() => PlaylistBox.ScrollIntoView(item), System.Windows.Threading.DispatcherPriority.ContextIdle);
 
     // 음량 슬라이더 위에서 휠 한 칸에 5씩 올리고 내린다.
+    // 보기 드롭다운에서 하나를 고르면 메뉴를 닫는다(보기 전환은 Command가 한다).
+    private void OnLibraryViewClick(object sender, RoutedEventArgs e) => LibraryViewToggle.IsChecked = false;
+
     private void OnVolumeMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (DataContext is PlayerViewModel viewModel)

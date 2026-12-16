@@ -309,15 +309,231 @@
                 Value="{Binding PositionSeconds, Mode=TwoWay}" />
         </DockPanel>
 
-        <!--  목록: 위에 탭(전체 곡 · 저장한 재생목록들), 아래에 그 탭의 곡들.
+        <!--  목록: 위에 보기 드롭다운(전체 곡 / 최근 추가된 곡) · 저장한 재생목록 탭들, 아래에 그 탭의 곡들.
               탭을 바꿔도 재생은 끊기지 않고, 곡을 더블클릭한 탭의 목록에서 다음 곡이 이어진다(▶ 표시)  -->
         <DockPanel Grid.Row="1" Grid.Column="1">
+            <DockPanel Margin="0,0,0,6" DockPanel.Dock="Top">
+            <!--  「전체 곡 90 ⌄」 드롭다운: 누르면 아래로 보기 메뉴가 펼쳐진다  -->
+            <ToggleButton
+                x:Name="LibraryViewToggle"
+                Margin="0,0,6,4"
+                VerticalAlignment="Top"
+                Cursor="Hand"
+                DockPanel.Dock="Left"
+                ToolTip="보기 바꾸기">
+                <ToggleButton.Style>
+                    <Style TargetType="ToggleButton">
+                        <Setter Property="Foreground" Value="#AAAAAA" />
+                        <Setter Property="BorderBrush" Value="#3C3C3C" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Border
+                                        x:Name="Pill"
+                                        Padding="12,4,10,4"
+                                        Background="#2D2D2D"
+                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="12">
+                                        <ContentPresenter />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Pill" Property="Background" Value="#383838" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsLibraryViewSelected}" Value="True">
+                                <Setter Property="Foreground" Value="#F0F0F0" />
+                                <Setter Property="BorderBrush" Value="#5A5A5A" />
+                            </DataTrigger>
+                            <!--  열려 있을 때 버튼을 다시 누르면 팝업이 닫히자마자 다시 열리지 않도록 클릭을 받지 않는다  -->
+                            <DataTrigger Binding="{Binding IsOpen, ElementName=LibraryViewPopup}" Value="True">
+                                <Setter Property="IsHitTestVisible" Value="False" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ToggleButton.Style>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock
+                        Margin="0,0,5,0"
+                        FontSize="12"
+                        Foreground="#4CC2FF"
+                        Text="▶">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding LibraryView.IsPlaying}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock
+                        FontSize="12"
+                        FontWeight="SemiBold"
+                        Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                        Text="{Binding LibraryView.Title}" />
+                    <TextBlock
+                        Margin="6,0,0,0"
+                        FontSize="12"
+                        Foreground="#888888"
+                        Text="{Binding LibraryView.Items.Count}" />
+                    <Path
+                        Width="8"
+                        Height="5"
+                        Margin="8,0,0,0"
+                        VerticalAlignment="Center"
+                        Data="M0,4.5 L4,0.5 L8,4.5"
+                        RenderTransformOrigin="0.5,0.5"
+                        Stretch="None"
+                        Stroke="#CCCCCC"
+                        StrokeEndLineCap="Round"
+                        StrokeLineJoin="Round"
+                        StrokeStartLineCap="Round"
+                        StrokeThickness="1.4">
+                        <Path.Style>
+                            <Style TargetType="Path">
+                                <!--  닫혀 있으면 ⌄, 열려 있으면 ⌃  -->
+                                <Setter Property="RenderTransform">
+                                    <Setter.Value>
+                                        <RotateTransform Angle="180" />
+                                    </Setter.Value>
+                                </Setter>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsChecked, ElementName=LibraryViewToggle}" Value="True">
+                                        <Setter Property="RenderTransform">
+                                            <Setter.Value>
+                                                <RotateTransform Angle="0" />
+                                            </Setter.Value>
+                                        </Setter>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Path.Style>
+                    </Path>
+                </StackPanel>
+            </ToggleButton>
+            <Popup
+                x:Name="LibraryViewPopup"
+                AllowsTransparency="True"
+                IsOpen="{Binding IsChecked, ElementName=LibraryViewToggle, Mode=TwoWay}"
+                Placement="Bottom"
+                PlacementTarget="{Binding ElementName=LibraryViewToggle}"
+                PopupAnimation="Fade"
+                StaysOpen="False"
+                VerticalOffset="6">
+                <Border
+                    MinWidth="200"
+                    Margin="0,0,8,8"
+                    Padding="5"
+                    Background="#262626"
+                    BorderBrush="#3C3C3C"
+                    BorderThickness="1"
+                    CornerRadius="10">
+                    <Border.Effect>
+                        <DropShadowEffect
+                            BlurRadius="12"
+                            Opacity="0.45"
+                            ShadowDepth="3" />
+                    </Border.Effect>
+                    <ItemsControl ItemsSource="{Binding LibraryViews}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button
+                                    Click="OnLibraryViewClick"
+                                    Command="{Binding DataContext.ShowLibraryViewCommand, ElementName=ListTabsBox}"
+                                    CommandParameter="{Binding}"
+                                    Cursor="Hand">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border
+                                                x:Name="Row"
+                                                Padding="12,8"
+                                                Background="Transparent"
+                                                CornerRadius="7">
+                                                <ContentPresenter />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Row" Property="Background" Value="#2E2E2E" />
+                                                </Trigger>
+                                                <DataTrigger Binding="{Binding IsViewChosen}" Value="True">
+                                                    <Setter TargetName="Row" Property="Background" Value="#353535" />
+                                                </DataTrigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                    <DockPanel>
+                                        <Path
+                                            Width="11"
+                                            Height="8"
+                                            Margin="10,0,0,0"
+                                            VerticalAlignment="Center"
+                                            Data="M0.5,4 L4,7.3 L10.5,0.7"
+                                            DockPanel.Dock="Right"
+                                            Stroke="#F0F0F0"
+                                            StrokeEndLineCap="Round"
+                                            StrokeLineJoin="Round"
+                                            StrokeStartLineCap="Round"
+                                            StrokeThickness="1.6">
+                                            <Path.Style>
+                                                <Style TargetType="Path">
+                                                    <Setter Property="Visibility" Value="Hidden" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsViewChosen}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Path.Style>
+                                        </Path>
+                                        <TextBlock
+                                            Margin="12,0,0,0"
+                                            DockPanel.Dock="Right"
+                                            FontSize="12"
+                                            Foreground="#888888"
+                                            Text="{Binding Items.Count}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsLibrary}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock FontSize="12" Text="{Binding Title}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="#D0D0D0" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsViewChosen}" Value="True">
+                                                            <Setter Property="Foreground" Value="#FFFFFF" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DockPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+            </Popup>
             <ListBox
                 x:Name="ListTabsBox"
-                Margin="0,0,0,6"
                 Background="Transparent"
                 BorderThickness="0"
-                DockPanel.Dock="Top"
                 ItemsSource="{Binding Tabs}"
                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                 SelectedItem="{Binding SelectedTab, Mode=TwoWay}">
@@ -354,6 +570,12 @@
                                 </ControlTemplate>
                             </Setter.Value>
                         </Setter>
+                        <Style.Triggers>
+                            <!--  전체 곡 · 최근 추가된 곡은 칩 대신 왼쪽 드롭다운으로 고른다  -->
+                            <DataTrigger Binding="{Binding Playlist}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
                     </Style>
                 </ListBox.ItemContainerStyle>
                 <ListBox.ItemTemplate>
@@ -389,6 +611,7 @@
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
+            </DockPanel>
             <Grid>
                 <ListBox
                     x:Name="PlaylistBox"
@@ -413,11 +636,16 @@
                             <!--  하위 항목(저장한 재생목록들 + 새 재생목록)은 메뉴를 열 때 코드비하인드에서 채운다  -->
                             <MenuItem x:Name="AddToPlaylistMenu" Header="재생목록에 추가" />
                             <Separator />
-                            <MenuItem Command="{Binding PlacementTarget.DataContext.AdjustSelectedVolumeCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="볼륨 조정" />
-                            <MenuItem Command="{Binding PlacementTarget.DataContext.EditSelectedFileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="편집(구간 잘라내기)" />
-                            <MenuItem Command="{Binding PlacementTarget.DataContext.RenameSelectedFileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="파일명 변경" />
-                            <MenuItem Command="{Binding PlacementTarget.DataContext.SendSelectedToPhoneCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="휴대폰 전송" />
-                            <MenuItem Command="{Binding PlacementTarget.DataContext.OpenSelectedFileLocationCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="파일 위치 열기" />
+                            <!--  곡 내용을 바꾸는 항목은 「편집」 아래에 모은다  -->
+                            <MenuItem Header="편집">
+                                <MenuItem Command="{Binding PlacementTarget.DataContext.AdjustSelectedVolumeCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="볼륨 조정" />
+                                <MenuItem Command="{Binding PlacementTarget.DataContext.EditSelectedFileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="구간 잘라내기" />
+                            </MenuItem>
+                            <!--  파일 자체를 다루는 항목은 「파일」 아래에 모은다  -->
+                            <MenuItem Header="파일">
+                                <MenuItem Command="{Binding PlacementTarget.DataContext.RenameSelectedFileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="파일명 변경" />
+                                <MenuItem Command="{Binding PlacementTarget.DataContext.OpenSelectedFileLocationCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="파일 위치 열기" />
+                            </MenuItem>
                             <MenuItem Command="{Binding PlacementTarget.DataContext.RemoveSelectedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="이 목록에서 빼기" InputGestureText="Delete" />
                             <Separator />
                             <!--  반복 모드: 목록에서 바로 고를 수 있게. 현재 모드에 체크 표시  -->

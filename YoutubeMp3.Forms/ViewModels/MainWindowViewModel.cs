@@ -558,6 +558,14 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    /// <summary>클립보드 주소를 붙여넣고 받기만 한다(재생하지 않음).</summary>
+    [RelayCommand]
+    private void PasteAndDownloadOnly()
+    {
+        if (TryPasteUrl() && CanDownload())
+            DownloadOnly();
+    }
+
     /// <summary>클립보드 주소를 붙여넣고 곧바로 추출 대기열에 넣는다. 붙여넣을 주소가 없으면 추출하지 않는다.</summary>
     [RelayCommand]
     private void PasteAndDownload()
@@ -577,16 +585,20 @@ public partial class MainWindowViewModel : ObservableObject
 
     // 다운로드 중에도 버튼을 막지 않고 대기열에 쌓아, 처리 중인 항목이 끝나는 대로 이어서 추출한다.
     [RelayCommand(CanExecute = nameof(CanDownload))]
-    private void Download() => Enqueue(playNext: false);
+    private void Download() => Enqueue(AfterDownload.PlayNow);
+
+    /// <summary>받아서 전체 곡에 넣기만 하고 재생은 건드리지 않는다.</summary>
+    [RelayCommand(CanExecute = nameof(CanDownload))]
+    private void DownloadOnly() => Enqueue(AfterDownload.None);
 
     /// <summary>추출은 같지만, 끝나면 바로 재생하지 않고 지금 곡 다음 차례로 재생목록에 넣는다.</summary>
     [RelayCommand(CanExecute = nameof(CanDownload))]
-    private void AddNext() => Enqueue(playNext: true);
+    private void AddNext() => Enqueue(AfterDownload.PlayNext);
 
-    private void Enqueue(bool playNext)
+    private void Enqueue(AfterDownload afterDownload)
     {
         var title = SelectedSearchResult is { } selected && selected.Url == Url ? selected.Title : Url;
-        ExtractionQueue.Add(new QueuedExtraction(Url, title, SelectedAudioQuality, playNext));
+        ExtractionQueue.Add(new QueuedExtraction(Url, title, SelectedAudioQuality, afterDownload));
 
         if (!_isProcessingExtractionQueue)
             _ = ProcessExtractionQueueAsync();
@@ -621,7 +633,12 @@ public partial class MainWindowViewModel : ObservableObject
                     ProgressPercentage = 100;
                     Status = $"완료: {Path.GetFileName(filePath)}";
                     LastDownloadedFilePath = filePath;
-                    if (job.PlayNext)
+                    if (job.AfterDownload == AfterDownload.None)
+                    {
+                        // 받기만 한다. 듣던 곡도 화면도 그대로 둔다.
+                        _playerViewModel.AddToLibrary(filePath);
+                    }
+                    else if (job.AfterDownload == AfterDownload.PlayNext)
                     {
                         // 듣던 곡은 그대로 두고 다음 차례로만 넣는다. 화면도 넘기지 않는다.
                         _playerViewModel.AddNext(filePath);
@@ -820,6 +837,7 @@ public partial class MainWindowViewModel : ObservableObject
     partial void OnUrlChanged(string value)
     {
         DownloadCommand.NotifyCanExecuteChanged();
+        DownloadOnlyCommand.NotifyCanExecuteChanged();
         AddNextCommand.NotifyCanExecuteChanged();
     }
 

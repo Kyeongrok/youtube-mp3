@@ -95,8 +95,9 @@
             <!--  항목을 우클릭하면 선택되고(Url이 채워지고) 바로 추출할 수 있다  -->
             <ListBox.ContextMenu>
                 <ContextMenu>
-                    <MenuItem Command="{Binding PlacementTarget.DataContext.DownloadCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="다운로드" />
-                    <MenuItem Command="{Binding PlacementTarget.DataContext.AddNextCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="다음 곡으로 추가" />
+                    <MenuItem Command="{Binding PlacementTarget.DataContext.DownloadOnlyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="다운받기" />
+                    <MenuItem Command="{Binding PlacementTarget.DataContext.DownloadCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="받으면 바로 재생" />
+                    <MenuItem Command="{Binding PlacementTarget.DataContext.AddNextCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="현재 재생하는 곡 뒤로" />
                 </ContextMenu>
             </ListBox.ContextMenu>
             <!--  검색 결과가 없으면 리스트를 숨긴다  -->
@@ -237,8 +238,6 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <!--  검색 결과의 다운로드·다음 곡 추가는 우클릭 메뉴에 있다  -->
             <TextBlock
@@ -253,7 +252,7 @@
                 Grid.Column="1"
                 Style="{StaticResource DarkTextBoxStyle}"
                 Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}"
-                ToolTip="Enter를 누르면 이 주소로 MP3 추출을 시작합니다">
+                ToolTip="Enter를 누르면 이 주소를 받고, 끝나면 바로 재생합니다">
                 <TextBox.InputBindings>
                     <KeyBinding Key="Return" Command="{Binding DownloadCommand}" />
                 </TextBox.InputBindings>
@@ -267,48 +266,43 @@
                 SelectedItem="{Binding SelectedAudioQuality, Mode=TwoWay}"
                 Style="{StaticResource DarkComboBoxStyle}"
                 ToolTip="MP3 추출 음질" />
-            <!--  클립보드에 유튜브 주소가 있을 때만: 붙여넣고 곧바로 추출까지 한 번에  -->
-            <Button
-                Grid.Column="3"
-                Width="130"
-                Margin="8,0,0,0"
-                Command="{Binding PasteAndDownloadCommand}"
-                Content="📋 붙여넣고 추출"
-                ToolTip="클립보드의 주소를 URL 칸에 붙여넣고 바로 MP3 추출을 시작합니다">
-                <Button.Style>
-                    <Style BasedOn="{StaticResource AccentButtonStyle}" TargetType="Button">
-                        <Setter Property="Visibility" Value="Collapsed" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsClipboardYoutubeUrl}" Value="True">
-                                <Setter Property="Visibility" Value="Visible" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Button.Style>
-            </Button>
-            <Button
-                Grid.Column="4"
-                Width="130"
-                Margin="8,0,0,0"
-                Command="{Binding PasteAndAddNextCommand}"
-                Content="📋 붙여넣고 추가"
-                ToolTip="클립보드의 주소를 추출해 지금 곡 다음 차례로 재생목록에 넣습니다 (바로 재생하지 않음)">
-                <Button.Style>
-                    <Style BasedOn="{StaticResource SecondaryButtonStyle}" TargetType="Button">
-                        <Setter Property="Visibility" Value="Collapsed" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsClipboardYoutubeUrl}" Value="True">
-                                <Setter Property="Visibility" Value="Visible" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Button.Style>
-            </Button>
         </Grid>
+
+        <!--  클립보드에 유튜브 주소가 있을 때만: 붙여넣고 곧바로 받기. 받은 뒤 어떻게 할지를 버튼으로 고른다  -->
+        <UniformGrid Grid.Row="4" Margin="0,8,0,0" Rows="1">
+            <UniformGrid.Style>
+                <Style TargetType="UniformGrid">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsClipboardYoutubeUrl}" Value="True">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </UniformGrid.Style>
+            <Button
+                Margin="0,0,4,0"
+                Command="{Binding PasteAndDownloadOnlyCommand}"
+                Content="📋 다운받기"
+                Style="{StaticResource SecondaryButtonStyle}"
+                ToolTip="클립보드의 주소를 받아 전체 곡에 넣기만 합니다 (재생하지 않음)" />
+            <Button
+                Margin="4,0,4,0"
+                Command="{Binding PasteAndDownloadCommand}"
+                Content="📋 받고 바로 재생"
+                Style="{StaticResource AccentButtonStyle}"
+                ToolTip="클립보드의 주소를 받고, 끝나면 바로 재생합니다" />
+            <Button
+                Margin="4,0,0,0"
+                Command="{Binding PasteAndAddNextCommand}"
+                Content="📋 현재 곡 뒤로"
+                Style="{StaticResource SecondaryButtonStyle}"
+                ToolTip="클립보드의 주소를 받아 지금 재생하는 곡 다음 차례에 넣습니다" />
+        </UniformGrid>
 
         <!--  "Sign in to confirm you're not a bot" 오류가 뜰 때만 내보낸 쿠키 파일을 지정한다  -->
         <StackPanel
-            Grid.Row="4"
+            Grid.Row="5"
             Margin="0,8,0,0"
             Orientation="Horizontal"
             ToolTip="추출 시 'Sign in to confirm you're not a bot' 오류가 뜨면, 브라우저 확장 프로그램으로 내보낸 cookies.txt를 지정하세요">

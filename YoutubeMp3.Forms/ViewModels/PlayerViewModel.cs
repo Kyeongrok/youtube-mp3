@@ -556,6 +556,13 @@ public partial class PlayerViewModel : ObservableObject
     /// <summary>목록에서 이 곡이 보이도록 화면에 스크롤을 요청한다.</summary>
     public event Action<PlaylistItem>? RevealRequested;
 
+    /// <summary>파일을 전체 곡 맨 아래에 넣기만 한다. 재생 중인 곡과 보고 있는 탭은 그대로 둔다.</summary>
+    public void AddToLibrary(string path)
+    {
+        if (TryAdd(Library, path))
+            SavePlaylist();
+    }
+
     /// <summary>파일을 전체 곡 맨 아래에 넣고 전체 곡 탭에서 바로 재생한다. 이미 있던 곡이면 맨 아래로 옮긴다.</summary>
     public void AddAndPlay(string path)
     {

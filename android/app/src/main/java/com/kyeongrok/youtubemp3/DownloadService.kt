@@ -25,6 +25,13 @@ import java.util.UUID
 
 enum class DownloadStatus { Queued, Running, Done, Failed, Canceled }
 
+/** 다 받은 곡을 어떻게 할지. label은 메뉴, buttonLabel은 좁은 버튼, message는 받기 시작 안내에 쓴다. */
+enum class AfterDownload(val label: String, val buttonLabel: String, val message: String) {
+    None("다운받기", "다운받기", "받기 시작: 내 음악에 저장만 합니다."),
+    PlayNow("받으면 바로 재생", "바로 재생", "받기 시작: 끝나면 바로 재생합니다."),
+    PlayNext("현재 재생하는 곡 뒤로", "현재 곡 뒤로", "받기 시작: 끝나면 지금 곡 다음에 재생합니다."),
+}
+
 data class DownloadItem(
     val id: String,
     val title: String,
@@ -33,16 +40,15 @@ data class DownloadItem(
     val status: DownloadStatus = DownloadStatus.Queued,
     val progress: Float = 0f,
     val message: String = "대기 중",
-    /** true면 끝난 뒤 바로 틀지 않고, 지금 재생 중인 곡 다음 순서에 넣는다. */
-    val playNext: Boolean = false,
+    val after: AfterDownload = AfterDownload.PlayNow,
 )
 
 object Downloads {
     private val mutableItems = MutableStateFlow<List<DownloadItem>>(emptyList())
     val items = mutableItems.asStateFlow()
 
-    fun enqueue(context: Context, title: String, url: String, quality: String, playNext: Boolean = false) {
-        mutableItems.update { it + DownloadItem(UUID.randomUUID().toString(), title, url, quality, playNext = playNext) }
+    fun enqueue(context: Context, title: String, url: String, quality: String, after: AfterDownload = AfterDownload.PlayNow) {
+        mutableItems.update { it + DownloadItem(UUID.randomUUID().toString(), title, url, quality, after = after) }
         context.startForegroundService(Intent(context, DownloadService::class.java))
     }
 
@@ -109,7 +115,11 @@ class DownloadService : Service() {
             Downloads.change(item.id) {
                 it.copy(status = DownloadStatus.Done, progress = 1f, title = file.nameWithoutExtension, message = "완료 · MP3 $mp3Size")
             }
-            if (item.playNext) queueNext(uri, file.nameWithoutExtension) else playNow(uri, file.nameWithoutExtension)
+            when (item.after) {
+                AfterDownload.None -> Unit
+                AfterDownload.PlayNow -> playNow(uri, file.nameWithoutExtension)
+                AfterDownload.PlayNext -> queueNext(uri, file.nameWithoutExtension)
+            }
         } catch (e: YoutubeDL.CanceledException) {
             Downloads.change(item.id) { it.copy(status = DownloadStatus.Canceled, message = "취소됨") }
         } catch (e: Exception) {

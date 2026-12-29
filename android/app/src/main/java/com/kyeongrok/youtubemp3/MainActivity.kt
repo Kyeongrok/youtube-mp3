@@ -644,7 +644,7 @@ private fun SearchTab(viewModel: MainViewModel) {
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, maxLines = 4) }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = ListPadding) {
             items(results, key = { it.url }) { result ->
-                // 줄을 누르면 받기(끝나면 바로 재생)와 추가(지금 곡 다음에 재생) 중에 고른다.
+                // 줄을 누르면 다 받은 뒤 어떻게 할지(받기만·바로 재생·지금 곡 뒤로) 고른다.
                 var menuOpen by remember { mutableStateOf(false) }
                 Box {
                     Column(
@@ -660,12 +660,12 @@ private fun SearchTab(viewModel: MainViewModel) {
                         )
                     }
                     DropdownMenu(menuOpen, { menuOpen = false }) {
-                        listOf(false, true).forEach { playNext ->
+                        AfterDownload.entries.forEach { after ->
                             DropdownMenuItem(
-                                text = { Text(if (playNext) "추가 (지금 곡 다음에 재생)" else "받기 (끝나면 바로 재생)") },
+                                text = { Text(after.label) },
                                 onClick = {
                                     menuOpen = false
-                                    viewModel.download(result.title, result.url, playNext)
+                                    viewModel.download(result.title, result.url, after)
                                 },
                             )
                         }
@@ -675,12 +675,12 @@ private fun SearchTab(viewModel: MainViewModel) {
             }
         }
         // 엄지로 누르기 쉽게 아래쪽에 둔다. 오른쪽은 메뉴 버튼 자리라 비워 둔다.
-        // 받기: 끝나면 바로 재생 / 추가: 지금 재생 중인 곡 다음 순서에 넣는다.
+        // 클립보드의 주소를 받는다. 다 받은 뒤 어떻게 할지를 버튼으로 고른다.
         Row(
             Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp, end = 72.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf(false, true).forEach { playNext ->
+            AfterDownload.entries.forEach { after ->
                 Button(
                     onClick = {
                         val url = readClipboardText(context)?.let(MainViewModel::extractUrl)
@@ -688,13 +688,13 @@ private fun SearchTab(viewModel: MainViewModel) {
                             Toast.makeText(context, "클립보드에 주소가 없습니다.", Toast.LENGTH_SHORT).show()
                         } else {
                             input = url
-                            viewModel.download(url, url, playNext)
-                            val message = if (playNext) "받기 시작: 끝나면 지금 곡 다음에 재생합니다." else "받기 시작: 끝나면 바로 재생합니다."
-                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                            viewModel.download(url, url, after)
+                            Toast.makeText(context, after.message, Toast.LENGTH_SHORT).show()
                         }
                     },
                     modifier = Modifier.weight(1f),
-                ) { Text(if (playNext) "링크 추가" else "링크 받기", maxLines = 1) }
+                    contentPadding = PaddingValues(horizontal = 4.dp),
+                ) { Text(after.buttonLabel, maxLines = 1) }
             }
         }
     }
